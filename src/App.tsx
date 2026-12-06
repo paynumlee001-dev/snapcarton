@@ -19,10 +19,11 @@ import {
 } from './lib/cart'
 import { parseScanText, ParseError, type Currency, type ScanItem } from './lib/parse'
 import { IDLE_SCAN, type DemoId, type ScanState } from './lib/scan'
-import { prepareImage, ImageError } from './lib/image'
+import { prepareImage, ImageError, type PreparedImage } from './lib/image'
 import { ApiError, requestScan, requestStatus } from './lib/api'
 import { loadApiKey, loadCart, loadLang, saveApiKey, saveCart, saveLang } from './lib/storage'
 import { DEMO_SAMPLES } from './data/demoSamples'
+import { scanSummaryText } from './lib/summary'
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(loadLang)
@@ -75,8 +76,17 @@ export default function App() {
 
   const keyReady = Boolean(apiKey) || serverKey
 
-  const handleFile = async (file: File) => {
+  const handleFile = (file: File) => {
+    void placeFile(file)
+  }
+
+  /**
+   * Prepares and shows a photo. Returns it so callers can chain a scan, or null
+   * when the file could not be decoded.
+   */
+  const placeFile = async (file: File): Promise<PreparedImage | null> => {
     if (demoTimer.current) window.clearTimeout(demoTimer.current)
+    abortRef.current?.abort()
     try {
       const prepared = await prepareImage(file)
       setAdded({})
@@ -86,6 +96,7 @@ export default function App() {
         image: prepared.dataUrl,
         fileName: prepared.name,
       })
+      return prepared
     } catch (error) {
       const code = error instanceof ImageError ? error.code : 'decode'
       notify(
@@ -99,6 +110,18 @@ export default function App() {
         ),
         'error',
       )
+      return null
+    }
+  }
+
+  /**
+   * A screenshot pasted with Ctrl/⌘+V goes straight to the model when a key is
+   * available; without one it waits as a preview, exactly like a chosen file.
+   */
+  const handlePaste = async (file: File) => {
+    const prepared = await placeFile(file)
+    if (prepared && keyReady) {
+      await handleAnalyze({ image: prepared.dataUrl, fileName: prepared.name })
     }
   }
 
@@ -140,19 +163,22 @@ export default function App() {
     }, 720)
   }
 
-  const handleAnalyze = async () => {
-    if (!scan.image || scan.demoId) return
+  const handleAnalyze = async (source?: { image: string; fileName: string | null }) => {
+    const base: ScanState = source
+      ? { ...IDLE_SCAN, status: 'ready', image: source.image, fileName: source.fileName }
+      : scan
+    if (!base.image || base.demoId) return
     if (!keyReady) {
-      setScan({ ...scan, status: 'error', errorCode: 'missing_key', errorDetail: null })
+      setScan({ ...base, status: 'error', errorCode: 'missing_key', errorDetail: null })
       return
     }
     const controller = new AbortController()
     abortRef.current = controller
-    setScan({ ...scan, status: 'analyzing', result: null, errorCode: null, errorDetail: null })
+    setScan({ ...base, status: 'analyzing', result: null, errorCode: null, errorDetail: null })
 
     try {
       const response = await requestScan({
-        image: scan.image,
+        image: base.image,
         apiKey,
         lang,
         currency: cart.currency,
@@ -164,7 +190,7 @@ export default function App() {
         result = parseScanText(response.text, cart.currency)
       } catch (error) {
         const code = error instanceof ParseError ? error.code : 'parse'
-        setScan({ ...scan, status: 'error', errorCode: code, errorDetail: null })
+        setScan({ ...base, status: 'error', errorCode: code, errorDetail: null })
         notify(t(lang, code === 'no_items' ? 'scan.errNoItems' : 'scan.errParse'), 'error')
         return
       }
@@ -176,7 +202,7 @@ export default function App() {
           : { ...prev, currency: result.currency, target: DEFAULT_TARGET[result.currency] },
       )
       setScan({
-        ...scan,
+        ...base,
         status: 'done',
         result,
         model: response.model,
@@ -188,7 +214,7 @@ export default function App() {
       const code = error instanceof ApiError ? error.code : 'network'
       const detail =
         error instanceof ApiError && error.message && error.message !== error.code ? error.message : null
-      setScan({ ...scan, status: 'error', errorCode: code, errorDetail: detail })
+      setScan({ ...base, status: 'error', errorCode: code, errorDetail: detail })
       notify(
         t(
           lang,
@@ -243,6 +269,19 @@ export default function App() {
     addScanned(scan.result.items, scan.result.currency, keys)
   }
 
+  const handleCopySummary = () => {
+    if (!scan.result) return
+    const text = scanSummaryText(scan.result)
+    if (!navigator.clipboard?.writeText) {
+      notify(t(lang, 'toast.copyFailed'), 'error')
+      return
+    }
+    navigator.clipboard.writeText(text).then(
+      () => notify(t(lang, 'toast.copied')),
+      () => notify(t(lang, 'toast.copyFailed'), 'error'),
+    )
+  }
+
   const handleSaveKey = (key: string) => {
     const trimmed = key.trim()
     setApiKey(trimmed)
@@ -272,6 +311,8 @@ export default function App() {
               serverKey={serverKey}
               added={added}
               onFile={handleFile}
+              onPaste={handlePaste}
+              onCopySummary={handleCopySummary}
               onDemo={handleDemo}
               onAnalyze={handleAnalyze}
               onAdd={handleAddAll}

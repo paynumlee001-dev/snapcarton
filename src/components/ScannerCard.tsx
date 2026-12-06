@@ -1,5 +1,6 @@
-import { useRef, useState, type DragEvent } from 'react'
+import { useEffect, useRef, useState, type DragEvent } from 'react'
 import { t, type Lang } from '../lib/i18n'
+import { imageFromTransferItems, isEditableTarget } from '../lib/clipboard'
 import { cartTotals } from '../lib/cart'
 import { formatMoney, formatPercent } from '../lib/format'
 import type { ScanItem } from '../lib/parse'
@@ -7,6 +8,7 @@ import type { ScanState } from '../lib/scan'
 import { DEMO_SAMPLES, type DemoSample } from '../data/demoSamples'
 import {
   CheckIcon,
+  CopyIcon,
   ImageIcon,
   InfoIcon,
   PlusIcon,
@@ -23,6 +25,8 @@ interface ScannerCardProps {
   serverKey: boolean
   added: Record<string, boolean>
   onFile: (file: File) => void
+  onPaste: (file: File) => void
+  onCopySummary: () => void
   onDemo: (id: DemoSample['id']) => void
   onAnalyze: () => void
   onAdd: (items: ScanItem[]) => void
@@ -62,9 +66,25 @@ function errorMessageKey(code: string | null) {
 }
 
 export function ScannerCard(props: ScannerCardProps) {
-  const { lang, scan, keyReady, serverKey, added, onFile, onDemo, onAnalyze, onAdd, onAddOne, onOpenSettings, onReset } = props
+  const { lang, scan, keyReady, serverKey, added, onFile, onPaste, onCopySummary, onDemo, onAnalyze, onAdd, onAddOne, onOpenSettings, onReset } = props
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
+
+  // Ctrl/⌘+V on the page (a copied screenshot) starts a scan, but a paste into
+  // a text field — the API-key box, a cart item name — is left alone.
+  const pasteRef = useRef(onPaste)
+  pasteRef.current = onPaste
+  useEffect(() => {
+    const handlePaste = (event: ClipboardEvent) => {
+      if (isEditableTarget(event.target)) return
+      const file = imageFromTransferItems(event.clipboardData?.items)
+      if (!file) return
+      event.preventDefault()
+      pasteRef.current(file)
+    }
+    window.addEventListener('paste', handlePaste)
+    return () => window.removeEventListener('paste', handlePaste)
+  }, [])
 
   const analyzing = scan.status === 'analyzing'
   const result = scan.result
@@ -131,6 +151,7 @@ export function ScannerCard(props: ScannerCardProps) {
                 <ImageIcon size={16} />
                 {t(lang, 'scan.choose')}
               </button>
+              <p className="dropzone-paste">{t(lang, 'scan.pasteHint')}</p>
             </div>
           </div>
         ) : (
@@ -291,6 +312,10 @@ export function ScannerCard(props: ScannerCardProps) {
               >
                 {allAdded ? <CheckIcon size={13} /> : <PlusIcon size={13} />}
                 {allAdded ? t(lang, 'scan.addAllDone') : t(lang, 'scan.addAll')}
+              </button>
+              <button type="button" className="btn btn-ghost btn-sm" onClick={onCopySummary}>
+                <CopyIcon size={13} />
+                {t(lang, 'scan.copy')}
               </button>
               <span className="muted">{t(lang, 'scan.oneMore')}</span>
             </div>

@@ -76,8 +76,16 @@ export function CheckIcon({ size = 16 }: IconProps) {
   )
 }
 
-export function XIcon({ size = 16 }: IconProps) {
+export function CopyIcon({ size = 15 }: IconProps) {
   return (
+    <svg {...base(size)}>
+      <rect x="9" y="9" width="11" height="11" rx="2.2" />
+      <path d="M15 6.2V5.2A1.2 1.2 0 0 0 13.8 4H5.2A1.2 1.2 0 0 0 4 5.2v8.6A1.2 1.2 0 0 0 5.2 15h1" />
+    </svg>
+  )
+}
+
+export function XIcon({ size = 16 }: IconProps) {  return (
     <svg {...base(size, 2)}>
       <path d="M6 6l12 12M18 6L6 18" />
     </svg>

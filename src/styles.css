@@ -633,6 +633,12 @@ a:hover {
   max-width: 42ch;
 }
 
+.dropzone-paste {
+  font-size: 11.5px;
+  color: var(--ink-3);
+  opacity: 0.85;
+}
+
 .dropzone input[type='file'] {
   position: absolute;
   width: 1px;
@@ -946,6 +952,7 @@ a:hover {
   gap: 8px;
   margin-top: 12px;
   align-items: center;
+  flex-wrap: wrap;
 }
 
 .results-foot .muted {
@@ -1722,6 +1729,13 @@ a:hover {
 }
 
 @media (max-width: 620px) {
+  .results-foot .muted {
+    margin-left: 0;
+    width: 100%;
+    text-align: left;
+    margin-top: 2px;
+  }
+
   .shell {
     padding: 0 16px 48px;
   }

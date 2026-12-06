@@ -9,6 +9,9 @@ or a free-shipping threshold is met exactly.
 Built with **Grok Vision** (`grok-4.7`), React 19, Vite and Vercel Serverless Functions.
 
 [![MIT licensed](https://img.shields.io/badge/license-MIT-17703c.svg)](LICENSE)
+[![CI](https://github.com/paynumlee001-dev/snapcarton/actions/workflows/ci.yml/badge.svg)](https://github.com/paynumlee001-dev/snapcarton/actions/workflows/ci.yml)
+
+**Live demo → https://snapcarton.vercel.app** — demo mode is on, so the three samples work with no API key.
 
 <img src="docs/screenshot-home.png" alt="SnapCartOn: scan a photo, extract items with Grok Vision, hit a target amount" width="1000">
 
@@ -49,7 +52,7 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
 
 ## Features
 
-- **Photo → cart.** Drag & drop, file picker or phone camera. The image is resized to 1600px in
+- **Photo → cart.** Drag & drop, file picker, phone camera, or paste a screenshot (Ctrl/⌘ + V). The image is resized to 1600px in
   the browser before upload, so a 12MP photo becomes a ~400 KB request.
 - **Structured extraction.** Item name, quantity, pack size, regular price, discount rate and
   paid price, with the paid price, rate and regular price reconciled against each other.
@@ -58,6 +61,8 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
 - **Target tracker.** Set a coupon minimum or free-shipping threshold (₩ or $), see the progress
   bar, the amount still missing and the overshoot when you pass it.
 - **Savings, not just totals.** Cart total, regular total, amount saved and percent saved.
+- **Take the list with you.** "Copy list" puts the extracted items and their totals on the
+  clipboard as plain text, ready for a shopping list or a message.
 - **Bilingual.** Opens in English; one click switches the whole UI to Korean.
 - **Demo mode.** Three built-in samples (US receipt, Korean shelf tags, weekly flyer) replay a
   recorded Grok Vision result, so the app is fully usable with no API key.
@@ -89,7 +94,7 @@ three samples work immediately.
 
 ```bash
 npm run build    # typecheck + production build into dist/
-npm test         # 74 unit tests (vitest)
+npm test         # 87 unit tests (vitest)
 npm run samples  # regenerate the sample photos and their demo data
 ```
 
@@ -148,14 +153,19 @@ gateway or a local mock during development.
 ## Tests
 
 ```
-tests/parse.test.ts    · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
-tests/cart.test.ts     · 25 tests — merging, editing, totals, target progress, formatting
-tests/handler.test.ts  · 12 tests — key resolution, request shape, fallback, errors, rate limit, prompt
+tests/parse.test.ts     · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
+tests/cart.test.ts      · 25 tests — merging, editing, totals, target progress, formatting
+tests/handler.test.ts   · 12 tests — key resolution, request shape, fallback, errors, rate limit, prompt
+tests/clipboard.test.ts ·  9 tests — paste/drop payload picking, protecting text fields
+tests/summary.test.ts   ·  4 tests — plain-text export of a scan
 ```
 
-`npm test` runs all 74. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 87. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
+
+CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm test` and `npm run build` on every push to
+`main` and on every pull request.
 
 ## Privacy
 

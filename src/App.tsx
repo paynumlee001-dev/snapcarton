@@ -1,0 +1,354 @@
+import { useCallback, useEffect, useRef, useState } from 'react'
+import { Header, REPO_URL } from './components/Header'
+import { Hero } from './components/Hero'
+import { ScannerCard } from './components/ScannerCard'
+import { CartCard } from './components/CartCard'
+import { WhyCard } from './components/WhyCard'
+import { SettingsModal } from './components/SettingsModal'
+import { Toast, type ToastMessage } from './components/Toast'
+import { SparkIcon } from './components/icons'
+import { t, type Lang } from './lib/i18n'
+import {
+  DEFAULT_TARGET,
+  addItems,
+  clearItems,
+  removeItem,
+  setQty,
+  updateItemFields,
+  type CartState,
+} from './lib/cart'
+import { parseScanText, ParseError, type Currency, type ScanItem } from './lib/parse'
+import { IDLE_SCAN, type DemoId, type ScanState } from './lib/scan'
+import { prepareImage, ImageError } from './lib/image'
+import { ApiError, requestScan, requestStatus } from './lib/api'
+import { loadApiKey, loadCart, loadLang, saveApiKey, saveCart, saveLang } from './lib/storage'
+import { DEMO_SAMPLES } from './data/demoSamples'
+
+export default function App() {
+  const [lang, setLang] = useState<Lang>(loadLang)
+  const [cart, setCart] = useState<CartState>(
+    () => loadCart() ?? { currency: 'USD', target: DEFAULT_TARGET.USD, items: [] },
+  )
+  const [apiKey, setApiKey] = useState<string>(loadApiKey)
+  const [serverKey, setServerKey] = useState(false)
+  const [model, setModel] = useState('grok-4.7')
+  const [scan, setScan] = useState<ScanState>(IDLE_SCAN)
+  const [added, setAdded] = useState<Record<string, boolean>>({})
+  const [settingsOpen, setSettingsOpen] = useState(false)
+  const [toast, setToast] = useState<ToastMessage | null>(null)
+
+  const toastTimer = useRef<number | null>(null)
+  const demoTimer = useRef<number | null>(null)
+  const abortRef = useRef<AbortController | null>(null)
+
+  const notify = useCallback((text: string, kind: 'ok' | 'error' = 'ok') => {
+    setToast({ id: Date.now(), kind, text })
+    if (toastTimer.current) window.clearTimeout(toastTimer.current)
+    toastTimer.current = window.setTimeout(() => setToast(null), kind === 'error' ? 4500 : 2600)
+  }, [])
+
+  useEffect(() => {
+    saveCart(cart)
+  }, [cart])
+
+  useEffect(() => {
+    saveLang(lang)
+  }, [lang])
+
+  useEffect(() => {
+    const controller = new AbortController()
+    requestStatus(controller.signal).then((status) => {
+      if (!status) return
+      setServerKey(status.serverKey)
+      setModel(status.model)
+    })
+    return () => controller.abort()
+  }, [])
+
+  useEffect(() => {
+    return () => {
+      if (toastTimer.current) window.clearTimeout(toastTimer.current)
+      if (demoTimer.current) window.clearTimeout(demoTimer.current)
+      abortRef.current?.abort()
+    }
+  }, [])
+
+  const keyReady = Boolean(apiKey) || serverKey
+
+  const handleFile = async (file: File) => {
+    if (demoTimer.current) window.clearTimeout(demoTimer.current)
+    try {
+      const prepared = await prepareImage(file)
+      setAdded({})
+      setScan({
+        ...IDLE_SCAN,
+        status: 'ready',
+        image: prepared.dataUrl,
+        fileName: prepared.name,
+      })
+    } catch (error) {
+      const code = error instanceof ImageError ? error.code : 'decode'
+      notify(
+        t(
+          lang,
+          code === 'too_large'
+            ? 'scan.errTooLarge'
+            : code === 'unsupported'
+              ? 'scan.errUnsupported'
+              : 'scan.errGeneric',
+        ),
+        'error',
+      )
+    }
+  }
+
+  const handleDemo = (id: DemoId) => {
+    const sample = DEMO_SAMPLES.find((entry) => entry.id === id)
+    if (!sample) return
+    if (demoTimer.current) window.clearTimeout(demoTimer.current)
+    abortRef.current?.abort()
+    setAdded({})
+    setScan({
+      ...IDLE_SCAN,
+      status: 'analyzing',
+      image: sample.image,
+      fileName: `${id}.png`,
+      demoId: id,
+    })
+    demoTimer.current = window.setTimeout(() => {
+      setCart((prev) =>
+        prev.currency === sample.currency
+          ? prev
+          : { ...prev, currency: sample.currency, target: DEFAULT_TARGET[sample.currency] },
+      )
+      setScan({
+        ...IDLE_SCAN,
+        status: 'done',
+        image: sample.image,
+        fileName: `${id}.png`,
+        demoId: id,
+        result: {
+          currency: sample.currency,
+          store: sample.store,
+          date: sample.date,
+          items: sample.items,
+        },
+        model: 'recorded sample',
+        endpoint: 'sample',
+        simulated: true,
+      })
+    }, 720)
+  }
+
+  const handleAnalyze = async () => {
+    if (!scan.image || scan.demoId) return
+    if (!keyReady) {
+      setScan({ ...scan, status: 'error', errorCode: 'missing_key', errorDetail: null })
+      return
+    }
+    const controller = new AbortController()
+    abortRef.current = controller
+    setScan({ ...scan, status: 'analyzing', result: null, errorCode: null, errorDetail: null })
+
+    try {
+      const response = await requestScan({
+        image: scan.image,
+        apiKey,
+        lang,
+        currency: cart.currency,
+        signal: controller.signal,
+      })
+
+      let result
+      try {
+        result = parseScanText(response.text, cart.currency)
+      } catch (error) {
+        const code = error instanceof ParseError ? error.code : 'parse'
+        setScan({ ...scan, status: 'error', errorCode: code, errorDetail: null })
+        notify(t(lang, code === 'no_items' ? 'scan.errNoItems' : 'scan.errParse'), 'error')
+        return
+      }
+
+      setAdded({})
+      setCart((prev) =>
+        prev.currency === result.currency
+          ? prev
+          : { ...prev, currency: result.currency, target: DEFAULT_TARGET[result.currency] },
+      )
+      setScan({
+        ...scan,
+        status: 'done',
+        result,
+        model: response.model,
+        endpoint: response.endpoint,
+        simulated: false,
+      })
+    } catch (error) {
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      const code = error instanceof ApiError ? error.code : 'network'
+      const detail =
+        error instanceof ApiError && error.message && error.message !== error.code ? error.message : null
+      setScan({ ...scan, status: 'error', errorCode: code, errorDetail: detail })
+      notify(
+        t(
+          lang,
+          code === 'invalid_key'
+            ? 'scan.errInvalidKey'
+            : code === 'missing_key'
+              ? 'scan.errNoKey'
+              : code === 'rate_limited'
+                ? 'scan.errRate'
+                : 'scan.errNetwork',
+        ),
+        'error',
+      )
+    } finally {
+      abortRef.current = null
+    }
+  }
+
+  const switchCurrency = (currency: Currency) => {
+    setCart((prev) =>
+      prev.currency === currency ? prev : { ...prev, currency, target: DEFAULT_TARGET[currency] },
+    )
+  }
+
+  const addScanned = (items: ScanItem[], resultCurrency: Currency, keys: string[] = []) => {
+    if (items.length === 0) return
+    const currencyChanged = resultCurrency !== cart.currency
+    setCart((prev) => ({
+      currency: resultCurrency,
+      target: prev.currency === resultCurrency ? prev.target : DEFAULT_TARGET[resultCurrency],
+      items: addItems(prev.items, items),
+    }))
+    if (keys.length > 0) {
+      setAdded((prev) => {
+        const next = { ...prev }
+        for (const key of keys) next[key] = true
+        return next
+      })
+    }
+    if (currencyChanged) notify(t(lang, 'toast.currency', { currency: resultCurrency }))
+    else notify(t(lang, 'toast.added', { count: items.length }))
+  }
+
+  const handleAddOne = (item: ScanItem, key: string) => {
+    const currency = scan.result?.currency ?? cart.currency
+    addScanned([item], currency, [key])
+  }
+
+  const handleAddAll = () => {
+    if (!scan.result) return
+    const keys = scan.result.items.map((_, index) => String(index))
+    addScanned(scan.result.items, scan.result.currency, keys)
+  }
+
+  const handleSaveKey = (key: string) => {
+    const trimmed = key.trim()
+    setApiKey(trimmed)
+    saveApiKey(trimmed || null)
+    setSettingsOpen(false)
+    notify(trimmed ? t(lang, 'toast.keySaved') : t(lang, 'toast.keyRemoved'))
+  }
+
+  return (
+    <div id="top">
+      <Header
+        lang={lang}
+        keyReady={keyReady}
+        onLang={setLang}
+        onOpenSettings={() => setSettingsOpen(true)}
+      />
+
+      <main className="shell">
+        <Hero lang={lang} model={model} demoOnly={!keyReady} />
+
+        <div className="layout">
+          <div className="col-scan">
+            <ScannerCard
+              lang={lang}
+              scan={scan}
+              keyReady={keyReady}
+              serverKey={serverKey}
+              added={added}
+              onFile={handleFile}
+              onDemo={handleDemo}
+              onAnalyze={handleAnalyze}
+              onAdd={handleAddAll}
+              onAddOne={handleAddOne}
+              onOpenSettings={() => setSettingsOpen(true)}
+              onReset={() => {
+                if (demoTimer.current) window.clearTimeout(demoTimer.current)
+                abortRef.current?.abort()
+                setAdded({})
+                setScan(IDLE_SCAN)
+              }}
+            />
+          </div>
+
+          <aside className="col-cart">
+            <CartCard
+              lang={lang}
+              cart={cart}
+              onCurrency={switchCurrency}
+              onTarget={(value) => setCart((prev) => ({ ...prev, target: value }))}
+              onQty={(id, qty) => setCart((prev) => ({ ...prev, items: setQty(prev.items, id, qty) }))}
+              onRemove={(id) => setCart((prev) => ({ ...prev, items: removeItem(prev.items, id) }))}
+              onUpdate={(id, patch) =>
+                setCart((prev) => ({
+                  ...prev,
+                  items: prev.items.map((item) =>
+                    item.id === id ? updateItemFields(item, patch, prev.currency) : item,
+                  ),
+                }))
+              }
+              onAddManual={(item) =>
+                setCart((prev) => ({ ...prev, items: addItems(prev.items, [item]) }))
+              }
+              onClear={() => {
+                setCart((prev) => ({ ...prev, items: clearItems() }))
+                notify(t(lang, 'toast.cleared'))
+              }}
+            />
+          </aside>
+
+          <div className="col-why">
+            <WhyCard lang={lang} />
+          </div>
+        </div>
+      </main>
+
+      <footer className="site-footer">
+        <div className="footer-inner">
+          <span>{t(lang, 'footer.license')}</span>
+          <span className="dot-sep" aria-hidden>
+            ·
+          </span>
+          <span>{t(lang, 'footer.built')}</span>
+          <span className="dot-sep" aria-hidden>
+            ·
+          </span>
+          <a href={REPO_URL} target="_blank" rel="noreferrer noopener">
+            paynumlee001-dev/snapcarton
+          </a>
+          <span className="grow" />
+          <span className="model-chip" style={{ boxShadow: 'none', background: 'transparent', border: 0 }}>
+            <SparkIcon size={13} /> {model}
+          </span>
+        </div>
+      </footer>
+
+      <SettingsModal
+        lang={lang}
+        open={settingsOpen}
+        apiKey={apiKey}
+        serverKey={serverKey}
+        model={model}
+        onClose={() => setSettingsOpen(false)}
+        onSave={handleSaveKey}
+      />
+
+      <Toast toast={toast} />
+    </div>
+  )
+}

@@ -1,0 +1,173 @@
+# SnapCartOn 🛒
+
+**Scan the shelf. Know the real price.**
+
+SnapCartOn turns a photo of a grocery receipt, a shelf discount tag or a weekly flyer into a
+structured, editable cart — then tracks that cart against a target amount, so a coupon minimum
+or a free-shipping threshold is met exactly.
+
+Built with **Grok Vision** (`grok-4.7`), React 19, Vite and Vercel Serverless Functions.
+
+[![MIT licensed](https://img.shields.io/badge/license-MIT-17703c.svg)](LICENSE)
+
+<img src="docs/screenshot-home.png" alt="SnapCartOn: scan a photo, extract items with Grok Vision, hit a target amount" width="1000">
+
+---
+
+## Why Grok Vision
+
+Grocery pricing is a visual problem, and the hard part is not reading text — it is reading the
+**relationship between numbers**. A shelf tag says `정상가 2,980원` above `1,788원` with a red
+`40%` circle; a receipt prints `SOURDOUGH BREAD 4.79` with `MEMBER 20% OFF −1.20` on the next
+line; a flyer writes `was $14.99 → $9.99` and expects you to notice the missing `$` on the first
+price.
+
+A classic OCR pipeline returns those as loose strings and leaves the interpretation to regexes.
+Grok Vision reads the whole layout at once and can be asked for exactly the decision we need:
+
+```json
+{
+  "currency": "USD",
+  "items": [
+    { "name": "Sourdough Bread", "qty": 1, "unit": "24 oz", "listPrice": 5.99, "discountPercent": 20, "price": 4.79 }
+  ]
+}
+```
+
+So the model does what it is good at — understanding a messy photo of a price — and every
+calculation after that (discount maths, savings, totals, the progress bar) happens in plain,
+unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
+
+### Why not just OCR + regex?
+
+| | OCR → regex | Grok Vision → JSON |
+|---|---|---|
+| Korean shelf tags (`정상가` / `판매가` / `할인율`) | needs a hand-written grammar per market | read as prices and percentages directly |
+| Quantity lines (`2 @ 4.29`) | easy to multiply by mistake | `qty: 2`, per-unit price kept |
+| Mixed layouts (receipt, tag, flyer) | three parsers | one prompt |
+| Multi-buy and "was/now" blocks | fragile | included in the same schema |
+
+## Features
+
+- **Photo → cart.** Drag & drop, file picker or phone camera. The image is resized to 1600px in
+  the browser before upload, so a 12MP photo becomes a ~400 KB request.
+- **Structured extraction.** Item name, quantity, pack size, regular price, discount rate and
+  paid price, with the paid price, rate and regular price reconciled against each other.
+- **Review before you commit.** Nothing is added to the cart until you press `+` on a line or
+  "Add all". Every line is editable afterwards.
+- **Target tracker.** Set a coupon minimum or free-shipping threshold (₩ or $), see the progress
+  bar, the amount still missing and the overshoot when you pass it.
+- **Savings, not just totals.** Cart total, regular total, amount saved and percent saved.
+- **Bilingual.** Opens in English; one click switches the whole UI to Korean.
+- **Demo mode.** Three built-in samples (US receipt, Korean shelf tags, weekly flyer) replay a
+  recorded Grok Vision result, so the app is fully usable with no API key.
+- **BYOK.** Paste your own xAI key in the settings; it lives in your browser's `localStorage` and
+  is only sent with your scan requests.
+- **Remembers your cart.** Cart, target, currency and language persist in `localStorage`.
+- **Light & dark**, keyboard-accessible controls, 44px touch targets on mobile.
+
+## Screens
+
+| Scan result | Cart filled to target |
+|---|---|
+| <img src="docs/screenshot-scan.png" alt="Extracted items from a receipt photo" width="480"> | <img src="docs/screenshot-cart-full.png" alt="Cart with 84% of a $50 target" width="480"> |
+
+| Korean shelf tags (mobile) | BYOK settings | Dark mode |
+|---|---|---|
+| <img src="docs/screenshot-mobile-scan.png" alt="Korean discount tags scanned on a phone" width="240"> | <img src="docs/screenshot-settings.png" alt="xAI API key settings modal" width="380"> | <img src="docs/screenshot-dark.png" alt="Dark color scheme" width="380"> |
+
+## Quick start
+
+```bash
+npm install
+npm run dev      # http://localhost:5173
+```
+
+`npm run dev` runs the real serverless handler through a small Vite middleware, so the BYOK flow
+behaves exactly as it does on Vercel. With no key configured the app starts in demo mode — the
+three samples work immediately.
+
+```bash
+npm run build    # typecheck + production build into dist/
+npm test         # 74 unit tests (vitest)
+npm run samples  # regenerate the sample photos and their demo data
+```
+
+Optional: `cp .env.example .env` and add `XAI_API_KEY=…` to scan real photos without entering a
+key in the UI.
+
+## Deploy to Vercel
+
+1. Import this repository at [vercel.com/new](https://vercel.com/new). The Vite framework preset
+   is detected automatically; `vercel.json` sets the output directory and the function timeout.
+2. *(Optional)* Add `XAI_API_KEY` under **Settings → Environment Variables** so visitors can scan
+   without their own key. Without it, demo mode and BYOK both still work.
+3. Deploy. `/api/analyze` is picked up as a serverless function, which also solves browser CORS:
+   the browser never calls `api.x.ai` directly.
+
+`XAI_MODEL` overrides the model (default `grok-4.7`), and `XAI_API_BASE` points the function at a
+gateway or a local mock during development.
+
+## How it works
+
+```
+┌──────────────┐   resized JPEG   ┌────────────────────┐   image + JSON prompt   ┌──────────────┐
+│  React app   │ ───────────────▶ │  api/analyze.ts    │ ──────────────────────▶ │  xAI API     │
+│  (browser)   │                  │  Vercel Function   │   POST /v1/responses    │  grok-4.7    │
+│              │ ◀─────────────── │  key: server|BYOK  │ ◀────────────────────── │  (vision)    │
+└──────────────┘   model text     └────────────────────┘        JSON text         └──────────────┘
+       │
+       ├─ src/lib/parse.ts   text → validated items (prices reconciled, errors typed)
+       ├─ src/lib/cart.ts    cart, totals, savings, target progress
+       └─ src/lib/storage.ts cart + key in localStorage only
+```
+
+**API notes** (verified against the xAI docs on 2026-12-06)
+
+- Model: `grok-4.7` is the current general model and accepts image input — the
+  [image understanding guide](https://docs.x.ai/docs/guides/image-understanding) uses it in every
+  example. Older ids such as `grok-2-vision-1212` are no longer in the
+  [model list](https://docs.x.ai/docs/models), so they are not used here.
+- Endpoint: `POST /v1/responses` is xAI's primary interface. The docs describe
+  `POST /v1/chat/completions` as the OpenAI-compatible predecessor and mark it deprecated, so the
+  function calls the Responses API first and falls back to Chat Completions only if that endpoint
+  is unavailable (404/405/400) or returns no text. Both paths are covered by tests.
+- Images: JPEG, PNG or WebP data URLs up to 25 MB, `detail: "high"`. The client sends ~1600px JPEGs.
+
+| Path | What it does |
+|---|---|
+| `api/analyze.ts` | POST scan proxy + GET capability probe; key resolution, validation, timeout, per-instance rate limit |
+| `src/lib/parse.ts` | tolerant JSON extraction and price reconciliation (`listPrice` ⇄ `discountPercent` ⇄ `price`) |
+| `src/lib/cart.ts` | add/merge/update lines, totals, savings, target progress |
+| `src/lib/prompt.ts` | the extraction prompt (schema + rules, including Korean tag vocabulary) |
+| `src/lib/image.ts` | canvas downscale to 1600px JPEG |
+| `src/lib/i18n.ts` | English/Korean message catalogue |
+| `src/data/demoSamples.ts` | generated demo results that match the sample photos byte for byte |
+| `scripts/make_samples.py` | draws `public/samples/*.png` and writes the demo data from one source |
+
+## Tests
+
+```
+tests/parse.test.ts    · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
+tests/cart.test.ts     · 25 tests — merging, editing, totals, target progress, formatting
+tests/handler.test.ts  · 12 tests — key resolution, request shape, fallback, errors, rate limit, prompt
+```
+
+`npm test` runs all 74. The serverless handler is tested against mocked xAI responses in both
+formats; a live call needs an API key and was verified separately through the mock server built
+into the development loop.
+
+## Privacy
+
+- Photos are sent to this app's own serverless function and then to `api.x.ai`, only to run the
+  scan you asked for.
+- The server does not store images, keys or carts, and the key is never logged.
+- A BYOK key and the cart live in your browser's `localStorage` and nowhere else.
+- Demo mode makes no network request at all.
+
+## License
+
+MIT. The bundled Inter typeface is licensed under the SIL Open Font License (see
+`public/fonts/OFL.txt`).
+
+Built for the **Grok for Builders** program — and for the weekly shop.

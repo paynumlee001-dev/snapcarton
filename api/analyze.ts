@@ -1,5 +1,9 @@
-import { SYSTEM_PROMPT, buildUserPrompt } from '../src/lib/prompt'
-import { extractResponseText, type Currency } from '../src/lib/parse'
+// Explicit `.js` specifiers: Vercel compiles each function file for the Node ESM
+// runtime, where an extensionless relative import fails at cold start
+// (ERR_MODULE_NOT_FOUND → FUNCTION_INVOCATION_FAILED). Bundlers and tsc map
+// these back to the `.ts` sources, so the same imports work in dev and tests.
+import { SYSTEM_PROMPT, buildUserPrompt } from '../src/lib/prompt.js'
+import { extractResponseText, type Currency } from '../src/lib/parse.js'
 
 /**
  * POST /api/analyze — the only server-side piece.

@@ -63,6 +63,9 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
 - **Savings, not just totals.** Cart total, regular total, amount saved and percent saved.
 - **Take the list with you.** "Copy list" puts the extracted items and their totals on the
   clipboard as plain text, ready for a shopping list or a message.
+- **Export it.** From the same row — or from the cart — download the items as `CSV` (RFC 4180
+  quoting, UTF-8 BOM so Excel shows Korean names correctly) or `JSON` (metadata, items, totals,
+  cart target), for a spreadsheet, a budget app or a script.
 - **Bilingual.** Opens in English; one click switches the whole UI to Korean.
 - **Demo mode.** Three built-in samples (US receipt, Korean shelf tags, weekly flyer) replay a
   recorded Grok Vision result, so the app is fully usable with no API key.
@@ -94,7 +97,7 @@ three samples work immediately.
 
 ```bash
 npm run build    # typecheck + production build into dist/
-npm test         # 87 unit tests (vitest)
+npm test         # 100 unit tests (vitest)
 npm run samples  # regenerate the sample photos and their demo data
 ```
 
@@ -144,6 +147,8 @@ gateway or a local mock during development.
 | `api/analyze.ts` | POST scan proxy + GET capability probe; key resolution, validation, timeout, per-instance rate limit |
 | `src/lib/parse.ts` | tolerant JSON extraction and price reconciliation (`listPrice` ⇄ `discountPercent` ⇄ `price`) |
 | `src/lib/cart.ts` | add/merge/update lines, totals, savings, target progress |
+| `src/lib/export.ts` | CSV (RFC 4180 + BOM) and JSON export documents, file names |
+| `src/lib/download.ts` | blob → object URL → hidden anchor download, always revoked |
 | `src/lib/prompt.ts` | the extraction prompt (schema + rules, including Korean tag vocabulary) |
 | `src/lib/image.ts` | canvas downscale to 1600px JPEG |
 | `src/lib/i18n.ts` | English/Korean message catalogue |
@@ -158,9 +163,10 @@ tests/cart.test.ts      · 25 tests — merging, editing, totals, target progres
 tests/handler.test.ts   · 12 tests — key resolution, request shape, fallback, errors, rate limit, prompt
 tests/clipboard.test.ts ·  9 tests — paste/drop payload picking, protecting text fields
 tests/summary.test.ts   ·  4 tests — plain-text export of a scan
+tests/export.test.ts    · 13 tests — RFC 4180 CSV + BOM, JSON shape, download trigger
 ```
 
-`npm test` runs all 87. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 100. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 

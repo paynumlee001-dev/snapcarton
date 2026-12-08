@@ -5,10 +5,12 @@ import { cartTotals } from '../lib/cart'
 import { formatMoney, formatPercent } from '../lib/format'
 import type { ScanItem } from '../lib/parse'
 import type { ScanState } from '../lib/scan'
+import type { ExportFormat } from '../lib/export'
 import { DEMO_SAMPLES, type DemoSample } from '../data/demoSamples'
 import {
   CheckIcon,
   CopyIcon,
+  DownloadIcon,
   ImageIcon,
   InfoIcon,
   PlusIcon,
@@ -27,6 +29,7 @@ interface ScannerCardProps {
   onFile: (file: File) => void
   onPaste: (file: File) => void
   onCopySummary: () => void
+  onExport: (format: ExportFormat) => void
   onDemo: (id: DemoSample['id']) => void
   onAnalyze: () => void
   onAdd: (items: ScanItem[]) => void
@@ -66,7 +69,7 @@ function errorMessageKey(code: string | null) {
 }
 
 export function ScannerCard(props: ScannerCardProps) {
-  const { lang, scan, keyReady, serverKey, added, onFile, onPaste, onCopySummary, onDemo, onAnalyze, onAdd, onAddOne, onOpenSettings, onReset } = props
+  const { lang, scan, keyReady, serverKey, added, onFile, onPaste, onCopySummary, onExport, onDemo, onAnalyze, onAdd, onAddOne, onOpenSettings, onReset } = props
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -317,6 +320,26 @@ export function ScannerCard(props: ScannerCardProps) {
                 <CopyIcon size={13} />
                 {t(lang, 'scan.copy')}
               </button>
+              <span className="export-group" role="group" aria-label={t(lang, 'export.label')}>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onExport('csv')}
+                  aria-label={t(lang, 'export.csvAria')}
+                  title={t(lang, 'export.csvAria')}
+                >
+                  <DownloadIcon size={13} /> CSV
+                </button>
+                <button
+                  type="button"
+                  className="btn btn-ghost btn-sm"
+                  onClick={() => onExport('json')}
+                  aria-label={t(lang, 'export.jsonAria')}
+                  title={t(lang, 'export.jsonAria')}
+                >
+                  <DownloadIcon size={13} /> JSON
+                </button>
+              </span>
               <span className="muted">{t(lang, 'scan.oneMore')}</span>
             </div>
           </div>

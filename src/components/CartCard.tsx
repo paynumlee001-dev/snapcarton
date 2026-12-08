@@ -8,7 +8,8 @@ import {
 } from '../lib/cart'
 import { formatMoney, formatMoneyShort, formatPercent, moneyInputValue } from '../lib/format'
 import { priceAfterDiscount, toNumber, type Currency, type ScanItem } from '../lib/parse'
-import { CheckIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
+import type { ExportFormat } from '../lib/export'
+import { CheckIcon, DownloadIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
 
 interface CartCardProps {
   lang: Lang
@@ -19,6 +20,7 @@ interface CartCardProps {
   onRemove: (id: string) => void
   onUpdate: (id: string, patch: Partial<ScanItem>) => void
   onAddManual: (item: ScanItem) => void
+  onExport: (format: ExportFormat) => void
   onClear: () => void
 }
 
@@ -30,7 +32,7 @@ interface EditDraft {
 }
 
 export function CartCard(props: CartCardProps) {
-  const { lang, cart, onCurrency, onTarget, onQty, onRemove, onUpdate, onAddManual, onClear } = props
+  const { lang, cart, onCurrency, onTarget, onQty, onRemove, onUpdate, onAddManual, onExport, onClear } = props
   const currency = cart.currency
   const symbol = currency === 'KRW' ? '₩' : '$'
 
@@ -376,6 +378,28 @@ export function CartCard(props: CartCardProps) {
           <button type="button" className="mini-link danger" onClick={handleClear} disabled={cart.items.length === 0}>
             <TrashIcon size={12} /> {clearArmed ? t(lang, 'cart.clearConfirm') : t(lang, 'cart.clear')}
           </button>
+          <span className="export-group" role="group" aria-label={t(lang, 'export.label')}>
+            <button
+              type="button"
+              className="mini-link"
+              onClick={() => onExport('csv')}
+              disabled={cart.items.length === 0}
+              aria-label={t(lang, 'export.csvAria')}
+              title={t(lang, 'export.csvAria')}
+            >
+              <DownloadIcon size={12} /> CSV
+            </button>
+            <button
+              type="button"
+              className="mini-link"
+              onClick={() => onExport('json')}
+              disabled={cart.items.length === 0}
+              aria-label={t(lang, 'export.jsonAria')}
+              title={t(lang, 'export.jsonAria')}
+            >
+              <DownloadIcon size={12} /> JSON
+            </button>
+          </span>
           <span className="muted">localStorage</span>
         </div>
       </div>

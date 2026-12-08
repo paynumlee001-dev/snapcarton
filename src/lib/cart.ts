@@ -138,7 +138,7 @@ export interface CartTotals {
   savingsPercent: number
 }
 
-export function cartTotals(items: ScanItem[], currency: Currency = 'USD'): CartTotals {
+export function cartTotals(items: readonly ScanItem[], currency: Currency = 'USD'): CartTotals {
   let paid = 0
   let list = 0
   let units = 0

@@ -1486,6 +1486,25 @@ a:hover {
   margin-left: auto;
   text-align: right;
 }
+.export-group {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+.export-group .mini-link,
+.export-group .btn {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+}
+.mini-link:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.mini-link:disabled:hover {
+  background: transparent;
+  color: var(--ink-3);
+}
 
 /* ---------- Modal ---------- */
 

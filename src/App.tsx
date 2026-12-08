@@ -24,6 +24,14 @@ import { ApiError, requestScan, requestStatus } from './lib/api'
 import { loadApiKey, loadCart, loadLang, saveApiKey, saveCart, saveLang } from './lib/storage'
 import { DEMO_SAMPLES } from './data/demoSamples'
 import { scanSummaryText } from './lib/summary'
+import {
+  exportFileName,
+  itemsToCsv,
+  itemsToJson,
+  type ExportFormat,
+  type ExportSource,
+} from './lib/export'
+import { downloadTextFile } from './lib/download'
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(loadLang)
@@ -282,6 +290,37 @@ export default function App() {
     )
   }
 
+  /**
+   * Exports a scan result or the cart as CSV (Excel-ready) or JSON. A download
+   * that the browser blocks surfaces as an error toast instead of silence.
+   */
+  const handleExport = (source: ExportSource, format: ExportFormat) => {
+    const result = source === 'scan' ? scan.result : null
+    const items = source === 'scan' ? (result?.items ?? []) : cart.items
+    if (items.length === 0) return
+    const currency = source === 'scan' ? (result?.currency ?? cart.currency) : cart.currency
+    const now = new Date()
+    const file = exportFileName(source, format, now)
+    try {
+      if (format === 'csv') {
+        downloadTextFile(file, itemsToCsv(items, currency), 'text/csv;charset=utf-8')
+      } else {
+        const contents = itemsToJson(items, {
+          source,
+          currency,
+          store: result?.store ?? null,
+          date: result?.date ?? null,
+          target: source === 'cart' ? cart.target : null,
+          now,
+        })
+        downloadTextFile(file, contents, 'application/json;charset=utf-8')
+      }
+      notify(t(lang, 'toast.exported', { file }))
+    } catch {
+      notify(t(lang, 'toast.exportFailed'), 'error')
+    }
+  }
+
   const handleSaveKey = (key: string) => {
     const trimmed = key.trim()
     setApiKey(trimmed)
@@ -313,6 +352,7 @@ export default function App() {
               onFile={handleFile}
               onPaste={handlePaste}
               onCopySummary={handleCopySummary}
+              onExport={(format) => handleExport('scan', format)}
               onDemo={handleDemo}
               onAnalyze={handleAnalyze}
               onAdd={handleAddAll}
@@ -346,6 +386,7 @@ export default function App() {
               onAddManual={(item) =>
                 setCart((prev) => ({ ...prev, items: addItems(prev.items, [item]) }))
               }
+              onExport={(format) => handleExport('cart', format)}
               onClear={() => {
                 setCart((prev) => ({ ...prev, items: clearItems() }))
                 notify(t(lang, 'toast.cleared'))

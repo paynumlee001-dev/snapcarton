@@ -85,6 +85,16 @@ export function CopyIcon({ size = 15 }: IconProps) {
   )
 }
 
+export function DownloadIcon({ size = 15 }: IconProps) {
+  return (
+    <svg {...base(size)}>
+      <path d="M12 4v10" />
+      <path d="M8 10.4l4 4 4-4" />
+      <path d="M4.8 17.2v1.4a1.4 1.4 0 0 0 1.4 1.4h11.6a1.4 1.4 0 0 0 1.4-1.4v-1.4" />
+    </svg>
+  )
+}
+
 export function XIcon({ size = 16 }: IconProps) {  return (
     <svg {...base(size, 2)}>
       <path d="M6 6l12 12M18 6L6 18" />

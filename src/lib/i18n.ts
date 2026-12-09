@@ -64,6 +64,11 @@ const en = {
   'cart.over': '{amount} over',
   'cart.idle': 'Set a target to track a coupon minimum or free-shipping threshold.',
   'cart.total': 'Cart total',
+  'cart.base': 'Won base {amount}',
+  'cart.rate.label': 'Reference rate',
+  'cart.rate.note':
+    '≈ amounts are converted at this rate, not a payment rate. Your card issuer uses its own; the won amount is what is kept.',
+  'cart.rate.aria': 'Reference rate: won per US dollar',
   'cart.saved': 'Saved {amount}',
   'cart.regular': 'regular {amount}',
   'cart.empty.title': 'Your cart is empty',
@@ -192,6 +197,11 @@ const ko: Dict = {
   'cart.over': '{amount} 초과',
   'cart.idle': '쿠폰 최소 금액이나 무료배송 기준을 목표로 정해 보세요.',
   'cart.total': '장바구니 합계',
+  'cart.base': '원화 기준 {amount}',
+  'cart.rate.label': '참고 환율',
+  'cart.rate.note':
+    '≈ 표시 금액은 이 환율로 환산한 참고값이며 실제 결제 환율이 아닙니다. 카드사 환율은 따로 적용되고, 기준은 원화 금액입니다.',
+  'cart.rate.aria': '참고 환율: 1달러당 원화',
   'cart.saved': '{amount} 아낌',
   'cart.regular': '정상가 {amount}',
   'cart.empty.title': '장바구니가 비었습니다',

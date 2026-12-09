@@ -12,6 +12,15 @@ export function formatMoney(value: number, currency: Currency): string {
   return currency === 'KRW' ? krwFormat.format(Math.round(safe)) : usdFormat.format(safe)
 }
 
+/**
+ * Money that came from a reference-rate conversion: "≈ $9.09". The mark is what
+ * keeps a converted figure from being read as the amount actually charged.
+ */
+export function formatApproxMoney(value: number, currency: Currency, approximate: boolean): string {
+  const text = formatMoney(value, currency)
+  return approximate ? `≈ ${text}` : text
+}
+
 /** Compact money for tight spots: ₩50,000 / $50 (no trailing .00). */
 export function formatMoneyShort(value: number, currency: Currency): string {
   const safe = Number.isFinite(value) ? value : 0

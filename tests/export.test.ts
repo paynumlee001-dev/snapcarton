@@ -147,6 +147,31 @@ describe('itemsToJson', () => {
     expect(doc.totals).toEqual({ rows: 0, units: 0, list: 0, paid: 0, savings: 0, savingsPercent: 0 })
     expect(typeof doc.exportedAt).toBe('string')
   })
+
+  it('records that converted amounts came from the reference rate', () => {
+    const shown = [
+      { name: '우유', qty: 1, unit: '900ml', listPrice: 11.36, discountPercent: 20, price: 9.09 },
+    ]
+    const doc = JSON.parse(
+      itemsToJson(shown, {
+        source: 'cart',
+        currency: 'USD',
+        target: 50,
+        rate: 1320,
+        converted: true,
+        now: new Date('2026-12-09T07:05:00Z'),
+      }),
+    )
+    expect(doc.currency).toBe('USD')
+    expect(doc.conversion).toEqual({ base: 'KRW', display: 'USD', rate: 1320, approximate: true })
+    expect(doc.items[0]).toMatchObject({ unitPrice: 9.09, lineTotal: 9.09 })
+    expect(doc.totals.paid).toBe(9.09)
+  })
+
+  it('leaves conversion empty for scan items, which are the amounts as printed', () => {
+    const doc = JSON.parse(itemsToJson(usItems, { source: 'scan', currency: 'USD' }))
+    expect(doc.conversion).toBeNull()
+  })
 })
 
 describe('exportFileName', () => {

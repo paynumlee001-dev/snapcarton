@@ -60,6 +60,11 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
   "Add all". Every line is editable afterwards.
 - **Target tracker.** Set a coupon minimum or free-shipping threshold (₩ or $), see the progress
   bar, the amount still missing and the overshoot when you pass it.
+- **One cart, two currencies.** ₩ and $ switch with one click and the amounts are converted, not
+  just relabelled. The cart keeps every amount in won, so nothing you typed or a receipt printed is
+  overwritten and toggling back and forth cannot drift. There is no live exchange-rate feed: USD
+  figures are marked `≈` next to a reference rate you can edit (default: the Seoul 15:30 rate of
+  2026-12-08), and the won amount is always shown as the base.
 - **Savings, not just totals.** Cart total, regular total, amount saved and percent saved.
 - **Take the list with you.** "Copy list" puts the extracted items and their totals on the
   clipboard as plain text, ready for a shopping list or a message.
@@ -97,7 +102,7 @@ three samples work immediately.
 
 ```bash
 npm run build    # typecheck + production build into dist/
-npm test         # 100 unit tests (vitest)
+npm test         # 141 unit tests (vitest)
 npm run samples  # regenerate the sample photos and their demo data
 ```
 
@@ -127,6 +132,7 @@ gateway or a local mock during development.
        │
        ├─ src/lib/parse.ts   text → validated items (prices reconciled, errors typed)
        ├─ src/lib/cart.ts    cart, totals, savings, target progress
+       ├─ src/lib/currency.ts won base ↔ display currency at a reference rate
        └─ src/lib/storage.ts cart + key in localStorage only
 ```
 

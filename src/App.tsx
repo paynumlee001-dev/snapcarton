@@ -9,12 +9,17 @@ import { Toast, type ToastMessage } from './components/Toast'
 import { SparkIcon } from './components/icons'
 import { t, type Lang } from './lib/i18n'
 import {
-  DEFAULT_TARGET,
-  addItems,
+  addManualItems,
+  addScannedItems,
   clearItems,
+  defaultCart,
+  displayCart,
   removeItem,
+  setDisplayCurrency,
   setQty,
-  updateItemFields,
+  setRate,
+  targetFromDisplay,
+  updateCartItem,
   type CartState,
 } from './lib/cart'
 import { parseScanText, ParseError, type Currency, type ScanItem } from './lib/parse'
@@ -35,9 +40,7 @@ import { downloadTextFile } from './lib/download'
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(loadLang)
-  const [cart, setCart] = useState<CartState>(
-    () => loadCart() ?? { currency: 'USD', target: DEFAULT_TARGET.USD, items: [] },
-  )
+  const [cart, setCart] = useState<CartState>(() => loadCart() ?? defaultCart('USD'))
   const [apiKey, setApiKey] = useState<string>(loadApiKey)
   const [serverKey, setServerKey] = useState(false)
   const [model, setModel] = useState('grok-4.7')
@@ -147,11 +150,7 @@ export default function App() {
       demoId: id,
     })
     demoTimer.current = window.setTimeout(() => {
-      setCart((prev) =>
-        prev.currency === sample.currency
-          ? prev
-          : { ...prev, currency: sample.currency, target: DEFAULT_TARGET[sample.currency] },
-      )
+      setCart((prev) => setDisplayCurrency(prev, sample.currency))
       setScan({
         ...IDLE_SCAN,
         status: 'done',
@@ -204,11 +203,7 @@ export default function App() {
       }
 
       setAdded({})
-      setCart((prev) =>
-        prev.currency === result.currency
-          ? prev
-          : { ...prev, currency: result.currency, target: DEFAULT_TARGET[result.currency] },
-      )
+      setCart((prev) => setDisplayCurrency(prev, result.currency))
       setScan({
         ...base,
         status: 'done',
@@ -242,19 +237,15 @@ export default function App() {
   }
 
   const switchCurrency = (currency: Currency) => {
-    setCart((prev) =>
-      prev.currency === currency ? prev : { ...prev, currency, target: DEFAULT_TARGET[currency] },
-    )
+    // Only the display changes: the cart stores won amounts, so nothing is lost
+    // and switching back and forth cannot drift.
+    setCart((prev) => setDisplayCurrency(prev, currency))
   }
 
   const addScanned = (items: ScanItem[], resultCurrency: Currency, keys: string[] = []) => {
     if (items.length === 0) return
     const currencyChanged = resultCurrency !== cart.currency
-    setCart((prev) => ({
-      currency: resultCurrency,
-      target: prev.currency === resultCurrency ? prev.target : DEFAULT_TARGET[resultCurrency],
-      items: addItems(prev.items, items),
-    }))
+    setCart((prev) => addScannedItems(prev, items, resultCurrency))
     if (keys.length > 0) {
       setAdded((prev) => {
         const next = { ...prev }
@@ -295,10 +286,11 @@ export default function App() {
    * that the browser blocks surfaces as an error toast instead of silence.
    */
   const handleExport = (source: ExportSource, format: ExportFormat) => {
+    const shown = displayCart(cart)
     const result = source === 'scan' ? scan.result : null
-    const items = source === 'scan' ? (result?.items ?? []) : cart.items
+    const items = source === 'scan' ? (result?.items ?? []) : shown.items
     if (items.length === 0) return
-    const currency = source === 'scan' ? (result?.currency ?? cart.currency) : cart.currency
+    const currency = source === 'scan' ? (result?.currency ?? cart.currency) : shown.currency
     const now = new Date()
     const file = exportFileName(source, format, now)
     try {
@@ -310,7 +302,9 @@ export default function App() {
           currency,
           store: result?.store ?? null,
           date: result?.date ?? null,
-          target: source === 'cart' ? cart.target : null,
+          target: source === 'cart' ? shown.target : null,
+          rate: source === 'cart' ? shown.rate : undefined,
+          converted: source === 'cart' ? shown.converted : undefined,
           now,
         })
         downloadTextFile(file, contents, 'application/json;charset=utf-8')
@@ -372,20 +366,17 @@ export default function App() {
               lang={lang}
               cart={cart}
               onCurrency={switchCurrency}
-              onTarget={(value) => setCart((prev) => ({ ...prev, target: value }))}
-              onQty={(id, qty) => setCart((prev) => ({ ...prev, items: setQty(prev.items, id, qty) }))}
-              onRemove={(id) => setCart((prev) => ({ ...prev, items: removeItem(prev.items, id) }))}
-              onUpdate={(id, patch) =>
+              onTarget={(value) =>
                 setCart((prev) => ({
                   ...prev,
-                  items: prev.items.map((item) =>
-                    item.id === id ? updateItemFields(item, patch, prev.currency) : item,
-                  ),
+                  target: targetFromDisplay(value, prev.currency, prev.rate),
                 }))
               }
-              onAddManual={(item) =>
-                setCart((prev) => ({ ...prev, items: addItems(prev.items, [item]) }))
-              }
+              onRate={(rate) => setCart((prev) => setRate(prev, rate))}
+              onQty={(id, qty) => setCart((prev) => ({ ...prev, items: setQty(prev.items, id, qty) }))}
+              onRemove={(id) => setCart((prev) => ({ ...prev, items: removeItem(prev.items, id) }))}
+              onUpdate={(id, patch) => setCart((prev) => updateCartItem(prev, id, patch))}
+              onAddManual={(item) => setCart((prev) => addManualItems(prev, [item]))}
               onExport={(format) => handleExport('cart', format)}
               onClear={() => {
                 setCart((prev) => ({ ...prev, items: clearItems() }))

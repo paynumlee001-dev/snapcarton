@@ -6,14 +6,30 @@ import {
   type Currency,
   type ScanItem,
 } from './parse'
+import { BASE_CURRENCY, DEFAULT_KRW_PER_USD, convertItem, convertItemFields, convertMoney, safeRate } from './currency'
 
 export interface CartItem extends ScanItem {
   id: string
+  /**
+   * true when the stored won amounts were derived from a foreign-currency price
+   * at the reference rate, so the UI can mark them "≈" instead of pretending
+   * they are the exact amount that was entered.
+   */
+  approx?: boolean
 }
 
+/**
+ * The cart is stored in won: `items` prices and `target` are KRW amounts, and
+ * `currency` + `rate` only decide how they are displayed. That way switching the
+ * display currency converts what is on screen without touching the data.
+ */
 export interface CartState {
+  /** Currency the cart is shown in. */
   currency: Currency
+  /** Target in won; the shopper types it in `currency`. */
   target: number
+  /** Won per US dollar used for every conversion in this cart. */
+  rate: number
   items: CartItem[]
 }
 
@@ -33,6 +49,17 @@ export function newId(): string {
   return `i_${Date.now().toString(36)}_${Math.random().toString(36).slice(2, 8)}`
 }
 
+/** An empty cart whose target is the usual amount for `currency`, stored in won. */
+export function defaultCart(currency: Currency = 'USD', rate: number = DEFAULT_KRW_PER_USD): CartState {
+  const safe = safeRate(rate)
+  return {
+    currency,
+    rate: safe,
+    target: convertMoney(DEFAULT_TARGET[currency], currency, BASE_CURRENCY, safe),
+    items: [],
+  }
+}
+
 function sameItem(a: ScanItem, b: ScanItem): boolean {
   return (
     a.name.trim().toLowerCase() === b.name.trim().toLowerCase() &&
@@ -42,17 +69,21 @@ function sameItem(a: ScanItem, b: ScanItem): boolean {
   )
 }
 
-/** Adds scanned lines, folding exact duplicates into one row. */
+/**
+ * Adds lines that are already in the cart's stored currency, folding exact
+ * duplicates into one row. Callers that have a foreign-currency source convert
+ * first (see `addScannedItems` / `addManualItems`).
+ */
 export function addItems(
   items: CartItem[],
-  incoming: ScanItem[],
+  incoming: readonly (ScanItem & { approx?: boolean })[],
   makeId: () => string = newId,
 ): CartItem[] {
   const next = items.map((item) => ({ ...item }))
   for (const raw of incoming) {
     if (!raw.name.trim()) continue
     const qty = Math.min(999, Math.max(1, Math.round(raw.qty || 1)))
-    const candidate: ScanItem = { ...raw, qty }
+    const candidate = { ...raw, qty }
     const existing = next.find((item) => sameItem(item, candidate))
     if (existing) {
       existing.qty = Math.min(999, existing.qty + qty)
@@ -185,3 +216,122 @@ export function targetProgress(paid: number, target: number): TargetProgress {
   }
 }
 
+/* ---------- Display currency ---------- */
+
+/** One item as it should be shown in `currency`. */
+export function displayItem(item: CartItem, currency: Currency, rate: number): CartItem {
+  if (currency === BASE_CURRENCY) return item
+  return { ...item, ...convertItemFields(item, BASE_CURRENCY, currency, rate) }
+}
+
+export interface DisplayCart {
+  /** Currency to show amounts in. */
+  currency: Currency
+  /** Won per US dollar used for the conversion. */
+  rate: number
+  /** Target in the display currency. */
+  target: number
+  /** Items with their money fields in the display currency. */
+  items: CartItem[]
+  /** true when at least one amount on screen comes from a reference-rate conversion. */
+  converted: boolean
+}
+
+/**
+ * Everything the UI (and an export) needs to show the cart in its display
+ * currency. The stored state is left untouched.
+ */
+export function displayCart(state: CartState): DisplayCart {
+  const rate = safeRate(state.rate)
+  return {
+    currency: state.currency,
+    rate,
+    target: displayTarget(state),
+    items: state.items.map((item) => displayItem(item, state.currency, rate)),
+    converted:
+      state.currency !== BASE_CURRENCY || state.items.some((item) => item.approx === true),
+  }
+}
+
+/** The cart target converted into the display currency. */
+export function displayTarget(state: Pick<CartState, 'target' | 'currency' | 'rate'>): number {
+  return convertMoney(state.target, BASE_CURRENCY, state.currency, safeRate(state.rate))
+}
+
+/** A target the shopper typed in the display currency, stored in won. */
+export function targetFromDisplay(value: number, currency: Currency, rate: number): number {
+  return convertMoney(value, currency, BASE_CURRENCY, safeRate(rate))
+}
+
+/** Changes only how the cart is shown; the stored amounts stay as they are. */
+export function setDisplayCurrency(state: CartState, currency: Currency): CartState {
+  return state.currency === currency ? state : { ...state, currency }
+}
+
+export function setRate(state: CartState, rate: number): CartState {
+  return { ...state, rate: safeRate(rate) }
+}
+
+/**
+ * Adds scanned lines. The receipt's currency decides how they are stored (won),
+ * the cart switches to that currency for display, and a foreign price is marked
+ * approximate so it is shown with "≈".
+ */
+export function addScannedItems(
+  state: CartState,
+  incoming: readonly ScanItem[],
+  resultCurrency: Currency,
+  makeId: () => string = newId,
+): CartState {
+  const rate = safeRate(state.rate)
+  const approx = resultCurrency === BASE_CURRENCY ? {} : { approx: true }
+  const converted = incoming.map((item) => ({
+    ...convertItem(item, resultCurrency, BASE_CURRENCY, rate),
+    ...approx,
+  }))
+  return {
+    ...state,
+    currency: resultCurrency,
+    items: addItems(state.items, converted, makeId),
+  }
+}
+
+/** Adds a line the shopper typed in the display currency, stored in won. */
+export function addManualItems(
+  state: CartState,
+  incoming: readonly ScanItem[],
+  makeId: () => string = newId,
+): CartState {
+  const rate = safeRate(state.rate)
+  const approx = state.currency === BASE_CURRENCY ? {} : { approx: true }
+  const converted = incoming.map((item) => ({
+    ...convertItem(item, state.currency, BASE_CURRENCY, rate),
+    ...approx,
+  }))
+  return { ...state, items: addItems(state.items, converted, makeId) }
+}
+
+/**
+ * Edits one line. The patch is in the display currency (that is what the shopper
+ * typed into), so it is applied to the shown values and the result is converted
+ * back to won. A price edit in KRW makes the stored amount exact again.
+ */
+export function updateCartItem(state: CartState, id: string, patch: Partial<ScanItem>): CartState {
+  if (Object.keys(patch).length === 0) return state
+  const rate = safeRate(state.rate)
+  const priceEdited =
+    patch.listPrice !== undefined || patch.price !== undefined || patch.discountPercent !== undefined
+
+  return {
+    ...state,
+    items: state.items.map((item) => {
+      if (item.id !== id) return item
+      const shown = displayItem(item, state.currency, rate)
+      const edited = updateItemFields(shown, patch, state.currency)
+      const stored = convertItem(edited, state.currency, BASE_CURRENCY, rate)
+      const next: CartItem = { ...item, ...stored, id: item.id }
+      if (priceEdited) next.approx = state.currency !== BASE_CURRENCY
+      return next
+    }),
+  }
+}

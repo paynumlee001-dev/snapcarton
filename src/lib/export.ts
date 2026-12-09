@@ -8,13 +8,14 @@
  */
 
 import { cartTotals } from './cart'
+import { BASE_CURRENCY, DEFAULT_KRW_PER_USD, safeRate } from './currency'
 import type { Currency, ScanItem } from './parse'
 
 export type ExportSource = 'scan' | 'cart'
 export type ExportFormat = 'csv' | 'json'
 
-/** Bumped if the JSON shape changes; consumers can branch on it. */
-export const EXPORT_SCHEMA_VERSION = 1
+/** Bumped if the JSON shape changes; consumers can branch on it. (2: adds `conversion`.) */
+export const EXPORT_SCHEMA_VERSION = 2
 
 const BOM = '\uFEFF'
 const CRLF = '\r\n'
@@ -42,8 +43,23 @@ export interface ExportMeta {
   date?: string | null
   /** Cart target (coupon minimum / free-shipping threshold), when exporting a cart. */
   target?: number | null
+  /** Won per US dollar, when the exported amounts were converted for display. */
+  rate?: number
+  /** true when any exported amount came from a reference-rate conversion. */
+  converted?: boolean
   /** Injected by tests so `exportedAt` is deterministic. */
   now?: Date
+}
+
+/**
+ * How the exported amounts relate to the won amounts the cart actually stores.
+ * `null` means the numbers in the file are the exact amounts that were entered.
+ */
+export interface ExportConversion {
+  base: Currency
+  display: Currency
+  rate: number
+  approximate: boolean
 }
 
 export interface ExportItem {
@@ -66,6 +82,7 @@ export interface ExportDocument {
   store: string | null
   date: string | null
   target: number | null
+  conversion: ExportConversion | null
   items: ExportItem[]
   totals: {
     rows: number
@@ -157,6 +174,14 @@ export function itemsToJson(items: readonly ScanItem[], meta: ExportMeta): strin
     store: meta.store ?? null,
     date: meta.date ?? null,
     target: meta.target ?? null,
+    conversion: meta.converted
+      ? {
+          base: BASE_CURRENCY,
+          display: currency,
+          rate: safeRate(meta.rate ?? DEFAULT_KRW_PER_USD),
+          approximate: true,
+        }
+      : null,
     items: items.map((item) => {
       const qty = qtyOf(item)
       return {

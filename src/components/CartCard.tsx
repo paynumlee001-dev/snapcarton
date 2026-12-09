@@ -3,11 +3,13 @@ import { t, type Lang } from '../lib/i18n'
 import {
   TARGET_PRESETS,
   cartTotals,
+  displayCart,
   targetProgress,
   type CartState,
 } from '../lib/cart'
-import { formatMoney, formatMoneyShort, formatPercent, moneyInputValue } from '../lib/format'
+import { formatApproxMoney, formatMoney, formatMoneyShort, formatPercent, moneyInputValue } from '../lib/format'
 import { priceAfterDiscount, toNumber, type Currency, type ScanItem } from '../lib/parse'
+import { BASE_CURRENCY, MAX_KRW_PER_USD, MIN_KRW_PER_USD } from '../lib/currency'
 import type { ExportFormat } from '../lib/export'
 import { CheckIcon, DownloadIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
 
@@ -16,6 +18,7 @@ interface CartCardProps {
   cart: CartState
   onCurrency: (currency: Currency) => void
   onTarget: (value: number) => void
+  onRate: (rate: number) => void
   onQty: (id: string, qty: number) => void
   onRemove: (id: string) => void
   onUpdate: (id: string, patch: Partial<ScanItem>) => void
@@ -32,11 +35,18 @@ interface EditDraft {
 }
 
 export function CartCard(props: CartCardProps) {
-  const { lang, cart, onCurrency, onTarget, onQty, onRemove, onUpdate, onAddManual, onExport, onClear } = props
+  const { lang, cart, onCurrency, onTarget, onRate, onQty, onRemove, onUpdate, onAddManual, onExport, onClear } = props
   const currency = cart.currency
   const symbol = currency === 'KRW' ? '₩' : '$'
 
-  const [targetDraft, setTargetDraft] = useState(() => String(cart.target))
+  // The cart stores won amounts; this is the same cart as it should be shown.
+  const shown = displayCart(cart)
+  const items = shown.items
+  const target = shown.target
+  const converted = shown.converted
+
+  const [targetDraft, setTargetDraft] = useState(() => stringifyAmount(shown.target, currency))
+  const [rateDraft, setRateDraft] = useState(() => String(Math.round(shown.rate)))
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<EditDraft>({ name: '', list: '', pct: '', qty: '1' })
   const [manual, setManual] = useState({ name: '', price: '', pct: '' })
@@ -44,8 +54,12 @@ export function CartCard(props: CartCardProps) {
   const clearTimer = useRef<number | null>(null)
 
   useEffect(() => {
-    setTargetDraft(currency === 'KRW' ? String(Math.round(cart.target)) : String(cart.target))
-  }, [cart.target, currency])
+    setTargetDraft(stringifyAmount(target, currency))
+  }, [target, currency])
+
+  useEffect(() => {
+    setRateDraft(String(Math.round(shown.rate)))
+  }, [shown.rate])
 
   useEffect(() => {
     return () => {
@@ -53,17 +67,28 @@ export function CartCard(props: CartCardProps) {
     }
   }, [])
 
-  const totals = cartTotals(cart.items, currency)
-  const progress = targetProgress(totals.paid, cart.target)
+  const totals = cartTotals(items, currency)
+  const wonTotals = cartTotals(cart.items, BASE_CURRENCY)
+  const progress = targetProgress(totals.paid, target)
+
+  /** Money on screen; "≈" when the figure came from the reference rate. */
+  const money = (value: number, approximate: boolean = converted) =>
+    formatApproxMoney(value, currency, approximate)
 
   const commitTarget = () => {
     const parsed = toNumber(targetDraft)
     if (parsed !== null && parsed >= 0) onTarget(parsed)
-    else setTargetDraft(String(cart.target))
+    else setTargetDraft(stringifyAmount(target, currency))
+  }
+
+  const commitRate = () => {
+    const parsed = toNumber(rateDraft)
+    if (parsed !== null && parsed >= MIN_KRW_PER_USD && parsed <= MAX_KRW_PER_USD) onRate(parsed)
+    else setRateDraft(String(Math.round(shown.rate)))
   }
 
   const startEdit = (id: string) => {
-    const item = cart.items.find((entry) => entry.id === id)
+    const item = items.find((entry) => entry.id === id)
     if (!item) return
     setEditingId(id)
     setDraft({
@@ -75,7 +100,7 @@ export function CartCard(props: CartCardProps) {
   }
 
   const saveEdit = (id: string) => {
-    const item = cart.items.find((entry) => entry.id === id)
+    const item = items.find((entry) => entry.id === id)
     if (!item) return
     const list = toNumber(draft.list)
     const pct = toNumber(draft.pct)
@@ -170,7 +195,7 @@ export function CartCard(props: CartCardProps) {
                 key={preset}
                 type="button"
                 className="chip"
-                aria-pressed={Math.abs(cart.target - preset) < 0.001}
+                aria-pressed={Math.abs(target - preset) < (currency === 'KRW' ? 1 : 0.01)}
                 onClick={() => onTarget(preset)}
               >
                 {formatMoneyShort(preset, currency)}
@@ -199,14 +224,14 @@ export function CartCard(props: CartCardProps) {
                 ? t(lang, 'cart.idle')
                 : progress.reached
                   ? t(lang, 'cart.reached')
-                  : t(lang, 'cart.remaining', { amount: formatMoney(progress.remaining, currency) })}
+                  : t(lang, 'cart.remaining', { amount: money(progress.remaining) })}
             </span>
             <span className={`pct${progress.over > 0 ? ' is-over' : ''}`}>{formatPercent(progress.percent)}</span>
           </div>
           {progress.active && progress.reached && progress.over > 0 ? (
             <p className="progress-note is-done">
               <CheckIcon size={13} />
-              <span>{t(lang, 'cart.over', { amount: formatMoney(progress.over, currency) })}</span>
+              <span>{t(lang, 'cart.over', { amount: money(progress.over) })}</span>
             </p>
           ) : null}
         </div>
@@ -214,16 +239,46 @@ export function CartCard(props: CartCardProps) {
         <div className="totals">
           <div className="total-main">
             <div className="label">{t(lang, 'cart.total')}</div>
-            <div className="value">{formatMoney(totals.paid, currency)}</div>
+            <div className="value">{money(totals.paid)}</div>
+            {currency !== BASE_CURRENCY ? (
+              <div className="base-note">
+                {t(lang, 'cart.base', { amount: formatMoney(wonTotals.paid, BASE_CURRENCY) })}
+              </div>
+            ) : null}
           </div>
           <div className="total-side">
             {totals.savings > 0 ? (
-              <div className="saved">{t(lang, 'cart.saved', { amount: formatMoney(totals.savings, currency) })}</div>
+              <div className="saved">{t(lang, 'cart.saved', { amount: money(totals.savings) })}</div>
             ) : null}
-            <div>{t(lang, 'cart.regular', { amount: formatMoney(totals.list, currency) })}</div>
+            <div>{t(lang, 'cart.regular', { amount: money(totals.list) })}</div>
             <div>{t(lang, 'cart.rows', { rows: totals.rows, units: totals.units })}</div>
           </div>
         </div>
+
+        {converted ? (
+          <div className="rate-note">
+            <span className="rate-mark" aria-hidden>
+              ≈
+            </span>
+            <label className="rate-label" htmlFor="rate-input">
+              {t(lang, 'cart.rate.label')}
+            </label>
+            <span className="rate-pair">$1 = ₩</span>
+            <input
+              id="rate-input"
+              className="rate-input"
+              inputMode="numeric"
+              value={rateDraft}
+              aria-label={t(lang, 'cart.rate.aria')}
+              onChange={(event) => setRateDraft(event.target.value)}
+              onBlur={commitRate}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') event.currentTarget.blur()
+              }}
+            />
+            <span className="rate-caution">{t(lang, 'cart.rate.note')}</span>
+          </div>
+        ) : null}
 
         {cart.items.length === 0 ? (
           <div className="empty">
@@ -235,8 +290,9 @@ export function CartCard(props: CartCardProps) {
           </div>
         ) : (
           <ul className="cart-items">
-            {cart.items.map((item) => {
+            {items.map((item) => {
               const isEditing = editingId === item.id
+              const rowApprox = currency !== BASE_CURRENCY || item.approx === true
               return (
                 <li className="cart-item" key={item.id}>
                   <div>
@@ -245,7 +301,7 @@ export function CartCard(props: CartCardProps) {
                       {item.unit ? <span>{item.unit}</span> : null}
                       <span>
                         {item.qty > 1 ? `${item.qty} × ` : ''}
-                        {formatMoney(item.price, currency)}
+                        {money(item.price, rowApprox)}
                       </span>
                       {item.discountPercent > 0 ? (
                         <span className="badge badge-save">−{formatPercent(item.discountPercent)}</span>
@@ -253,8 +309,10 @@ export function CartCard(props: CartCardProps) {
                     </div>
                   </div>
                   <div className="item-line">
-                    {formatMoney(item.price * item.qty, currency)}
-                    {item.discountPercent > 0 ? <small>{formatMoney(item.listPrice * item.qty, currency)}</small> : null}
+                    {money(item.price * item.qty, rowApprox)}
+                    {item.discountPercent > 0 ? (
+                      <small>{money(item.listPrice * item.qty, rowApprox)}</small>
+                    ) : null}
                   </div>
 
                   <div className="item-controls">
@@ -405,4 +463,10 @@ export function CartCard(props: CartCardProps) {
       </div>
     </section>
   )
+}
+
+/** A target as it belongs in the input: whole won, up to two decimals for USD. */
+function stringifyAmount(value: number, currency: Currency): string {
+  if (!Number.isFinite(value)) return '0'
+  return currency === 'KRW' ? String(Math.round(value)) : String(Math.round(value * 100) / 100)
 }

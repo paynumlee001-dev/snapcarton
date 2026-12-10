@@ -20,6 +20,45 @@ const krItems: ScanItem[] = [
 ]
 
 const header = 'Name,Quantity,Unit,List price,Discount %,Unit price,Line total,Line list total'
+const CSV_HEADER_CELLS = header.split(',')
+
+/** A cart line after the won amounts were shown in dollars at ₩1,320. */
+const shownUsd: ScanItem[] = [
+  { name: '우유', qty: 1, unit: '900ml', listPrice: 11.36, discountPercent: 20, price: 9.09 },
+]
+
+/** Reads a CSV back into cells, so a test can check the file as a spreadsheet would. */
+function parseCsv(text: string): string[][] {
+  const rows: string[][] = []
+  let row: string[] = []
+  let cell = ''
+  let quoted = false
+  const source = text.startsWith('\uFEFF') ? text.slice(1) : text
+  for (let i = 0; i < source.length; i += 1) {
+    const char = source[i]
+    if (quoted) {
+      if (char !== '"') cell += char
+      else if (source[i + 1] === '"') {
+        cell += '"'
+        i += 1
+      } else quoted = false
+    } else if (char === '"') quoted = true
+    else if (char === ',') {
+      row.push(cell)
+      cell = ''
+    } else if (char === '\n') {
+      row.push(cell)
+      rows.push(row)
+      row = []
+      cell = ''
+    } else if (char !== '\r') cell += char
+  }
+  if (cell !== '' || row.length > 0) {
+    row.push(cell)
+    rows.push(row)
+  }
+  return rows
+}
 
 describe('itemsToCsv', () => {
   it('starts with a UTF-8 BOM and writes CRLF rows', () => {
@@ -78,6 +117,76 @@ describe('itemsToCsv', () => {
     expect(itemsToCsv(odd, 'USD')).toContain('2% Milk,3,1 gal,4.49,0,4.49,13.47,13.47')
     const broken = [{ ...usItems[0], qty: Number.NaN }]
     expect(itemsToCsv(broken, 'USD')).toContain('2% Milk,1,1 gal,4.49,0,4.49,4.49,4.49')
+  })
+
+  it('leaves the file untouched when no conversion is given', () => {
+    expect(itemsToCsv(krItems, 'KRW', {})).toBe(itemsToCsv(krItems, 'KRW'))
+    expect(itemsToCsv(krItems, 'KRW', { bom: true })).toBe(itemsToCsv(krItems, 'KRW'))
+  })
+
+  it('records the stored currency, the shown one, the rate and the warning', () => {
+    const csv = itemsToCsv(shownUsd, 'USD', { conversion: { base: 'KRW', rate: 1320 } })
+    expect(csv.startsWith('\uFEFF')).toBe(true)
+    expect(csv).toBe(
+      `\uFEFF${header}\r\n` +
+        '우유,1,900ml,11.36,20,9.09,9.09,11.36\r\n' +
+        '\r\n' +
+        'Amounts stored in,KRW\r\n' +
+        'Amounts shown in,USD\r\n' +
+        'Reference rate,"$1 = ₩1,320"\r\n' +
+        `Note,${"Approximate values converted at reference rate; not the amount actually charged."}\r\n`,
+    )
+  })
+
+  it('keeps the data rows and their numeric cells as they were', () => {
+    const plain = itemsToCsv(shownUsd, 'USD')
+    const csv = itemsToCsv(shownUsd, 'USD', {
+      conversion: { base: 'KRW', rate: 1320, approximate: true },
+    })
+    expect(csv.startsWith(plain)).toBe(true)
+
+    const parsed = parseCsv(csv)
+    expect(parsed[0]).toEqual(CSV_HEADER_CELLS)
+    expect(parsed[1]).toEqual(['우유', '1', '900ml', '11.36', '20', '9.09', '9.09', '11.36'])
+    // Only the two left-hand cells of the notice carry text; D/F/G/H stay numeric-only,
+    // so a column SUM over the money columns cannot pick up the notice.
+    expect(parsed[2].every((cell) => cell === '')).toBe(true)
+    for (const row of parsed.slice(3)) expect(row).toHaveLength(2)
+  })
+
+  it('quotes a rate that contains a thousands separator, per RFC 4180', () => {
+    const csv = itemsToCsv(krItems, 'USD', { conversion: { base: 'KRW', rate: 1325.5 } })
+    expect(csv).toContain('Reference rate,"$1 = ₩1,325.5"\r\n')
+    expect(parseCsv(csv).at(-2)).toEqual(['Reference rate', '$1 = ₩1,325.5'])
+  })
+
+  it('drops the warning when the values are not approximate', () => {
+    const csv = itemsToCsv(shownUsd, 'USD', {
+      conversion: { base: 'KRW', rate: 1320, approximate: false },
+    })
+    expect(csv).toContain('Amounts stored in,KRW\r\n')
+    expect(csv).not.toContain('Note,')
+    expect(parseCsv(csv)).toHaveLength(6)
+  })
+
+  it('says nothing when the shown currency is already the stored one', () => {
+    const csv = itemsToCsv(usItems, 'USD', { conversion: { base: 'USD', rate: 1320 } })
+    expect(csv).toBe(itemsToCsv(usItems, 'USD'))
+  })
+
+  it('falls back to the default rate for an unusable one', () => {
+    const csv = itemsToCsv(krItems, 'USD', { conversion: { base: 'KRW', rate: 7 } })
+    expect(csv).toContain('Reference rate,"$1 = ₩1,320"\r\n')
+  })
+
+  it('can leave out the BOM and still write the notice', () => {
+    const csv = itemsToCsv(krItems, 'USD', {
+      bom: false,
+      conversion: { base: 'KRW', rate: 1320 },
+    })
+    expect(csv.startsWith('\uFEFF')).toBe(false)
+    expect(csv.startsWith(`${header}\r\n`)).toBe(true)
+    expect(csv).toContain('Amounts shown in,USD\r\n')
   })
 })
 
@@ -179,6 +288,14 @@ describe('exportFileName', () => {
     const at = new Date(2026, 11, 8, 16, 5)
     expect(exportFileName('cart', 'csv', at)).toBe('snapcarton-cart-20261208-1605.csv')
     expect(exportFileName('scan', 'json', at)).toBe('snapcarton-scan-20261208-1605.json')
+  })
+
+  it('puts the display currency in the name when it is given', () => {
+    const at = new Date(2026, 11, 10, 16, 10)
+    expect(exportFileName('cart', 'csv', at, 'USD')).toBe('snapcarton-cart-USD-20261210-1610.csv')
+    expect(exportFileName('cart', 'json', at, 'KRW')).toBe('snapcarton-cart-KRW-20261210-1610.json')
+    // Same clock, no currency: the old three-argument name, unchanged.
+    expect(exportFileName('cart', 'csv', at)).toBe('snapcarton-cart-20261210-1610.csv')
   })
 })
 

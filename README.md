@@ -70,7 +70,12 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
   clipboard as plain text, ready for a shopping list or a message.
 - **Export it.** From the same row — or from the cart — download the items as `CSV` (RFC 4180
   quoting, UTF-8 BOM so Excel shows Korean names correctly) or `JSON` (metadata, items, totals,
-  cart target), for a spreadsheet, a budget app or a script.
+  cart target), for a spreadsheet, a budget app or a script. A converted cart export names the
+  display currency in the file name (`snapcarton-cart-USD-20261210-1610.csv`) and ends with a
+  short notice under the rows — amounts stored in ₩, shown in $, the reference rate
+  (`$1 = ₩1,320`) and "approximately converted" — so the numbers cannot be mistaken for what was
+  actually charged. The notice sits in columns A/B and the money cells stay numbers, so `SUM`
+  still works.
 - **Bilingual.** Opens in English; one click switches the whole UI to Korean.
 - **Demo mode.** Three built-in samples (US receipt, Korean shelf tags, weekly flyer) replay a
   recorded Grok Vision result, so the app is fully usable with no API key.
@@ -164,15 +169,18 @@ gateway or a local mock during development.
 ## Tests
 
 ```
-tests/parse.test.ts     · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
-tests/cart.test.ts      · 25 tests — merging, editing, totals, target progress, formatting
-tests/handler.test.ts   · 12 tests — key resolution, request shape, fallback, errors, rate limit, prompt
-tests/clipboard.test.ts ·  9 tests — paste/drop payload picking, protecting text fields
-tests/summary.test.ts   ·  4 tests — plain-text export of a scan
-tests/export.test.ts    · 13 tests — RFC 4180 CSV + BOM, JSON shape, download trigger
+tests/parse.test.ts         · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
+tests/cart.test.ts          · 25 tests — merging, editing, totals, target progress, formatting
+tests/export.test.ts        · 24 tests — RFC 4180 CSV + BOM, conversion notice, JSON shape, file names, download trigger
+tests/cart-currency.test.ts · 18 tests — ₩ ⇄ $ display, reference rate, migration of stored carts
+tests/handler.test.ts       · 12 tests — key resolution, request shape, fallback, errors, rate limit, prompt
+tests/currency.test.ts      · 11 tests — rate bounds, money conversion and rounding
+tests/storage.test.ts       · 10 tests — saved cart/currency/language and API key handling
+tests/clipboard.test.ts     ·  9 tests — paste/drop payload picking, protecting text fields
+tests/summary.test.ts       ·  4 tests — plain-text export of a scan
 ```
 
-`npm test` runs all 100. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 150. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 

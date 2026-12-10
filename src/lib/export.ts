@@ -31,10 +31,34 @@ const CSV_HEADER = [
   'Line list total',
 ] as const
 
+/**
+ * How the amounts in a CSV were converted for display. Amounts the cart keeps in
+ * won can be exported in dollars at a reference rate; a spreadsheet cannot tell
+ * that by looking at the numbers, so the file itself has to say it.
+ */
+export interface CsvConversion {
+  /** The currency the amounts are really stored in — the exact amounts (the cart uses KRW). */
+  base: Currency
+  /** Units of `base` per one unit of the display currency, e.g. won per US dollar. */
+  rate: number
+  /** true (the default) marks the values as approximate, not an actual charge. */
+  approximate?: boolean
+}
+
 export interface CsvOptions {
   /** The UTF-8 BOM is on by default because Excel needs it for non-ASCII text. */
   bom?: boolean
+  /**
+   * Set when the amounts were converted for display. Adds a short notice under
+   * the rows (base currency, display currency, reference rate, "approximate");
+   * the data rows and their numeric cells are unchanged, so `SUM` still works.
+   */
+  conversion?: CsvConversion
 }
+
+/** The wording used in the CSV notice for reference-rate conversions. */
+export const CSV_CONVERSION_NOTE =
+  'Approximate values converted at reference rate; not the amount actually charged.'
 
 export interface ExportMeta {
   source: ExportSource
@@ -127,10 +151,45 @@ function percentCell(value: number): string {
   return String(Math.round(safe * 10) / 10)
 }
 
+/** `₩1,320` — grouped thousands, at most two decimals. */
+function groupedNumber(value: number): string {
+  const rounded = Math.round(value * 100) / 100
+  const [whole, fraction] = String(rounded).split('.')
+  const grouped = whole.replace(/\B(?=(\d{3})+(?!\d))/g, ',')
+  return fraction ? `${grouped}.${fraction}` : grouped
+}
+
+function currencySymbol(currency: Currency): string {
+  return currency === 'KRW' ? '₩' : '$'
+}
+
+/**
+ * The notice rows: label in column A, value in column B, so the money columns
+ * (D, F, G, H) stay free of text and keep their sums.
+ */
+function conversionNotice(display: Currency, conversion: CsvConversion): string[] {
+  const base = conversion.base
+  // Nothing was converted, so there is nothing to warn about.
+  if (base === display) return []
+  const rate = safeRate(conversion.rate)
+  const rows = [
+    ['Amounts stored in', base],
+    ['Amounts shown in', display],
+    ['Reference rate', `${currencySymbol(display)}1 = ${currencySymbol(base)}${groupedNumber(rate)}`],
+  ]
+  if (conversion.approximate !== false) rows.push(['Note', CSV_CONVERSION_NOTE])
+  return rows.map((row) => row.map(escapeCsvCell).join(','))
+}
+
 /**
  * The item table as CSV, one row per product plus a header row. Prices stay
  * numbers (no currency symbol) so a spreadsheet can sum them; the currency is
  * in the file name and in `itemsToJson`.
+ *
+ * With `options.conversion` the file also carries a blank row and a four-line
+ * notice (stored currency, shown currency, reference rate, "approximate") after
+ * the data, because Excel and Sheets show the converted numbers alone and give
+ * no hint that they are a reference-rate estimate.
  */
 export function itemsToCsv(
   items: readonly ScanItem[],
@@ -152,6 +211,10 @@ export function itemsToCsv(
         moneyCell(item.listPrice * qty, currency),
       ].join(','),
     )
+  }
+  if (options.conversion) {
+    const notice = conversionNotice(currency, options.conversion)
+    if (notice.length > 0) rows.push('', ...notice)
   }
   const body = `${rows.join(CRLF)}${CRLF}`
   return options.bom === false ? body : `${BOM}${body}`
@@ -200,13 +263,19 @@ export function itemsToJson(items: readonly ScanItem[], meta: ExportMeta): strin
   return `${JSON.stringify(doc, null, 2)}\n`
 }
 
-/** `snapcarton-cart-20261208-1605.csv` — local time, one file per minute. */
+/**
+ * `snapcarton-cart-20261208-1605.csv`, or `snapcarton-cart-USD-20261208-1605.csv`
+ * when `currency` is given — local time, one file per minute. The currency is
+ * optional so existing three-argument calls keep their exact file names.
+ */
 export function exportFileName(
   source: ExportSource,
   format: ExportFormat,
   now: Date = new Date(),
+  currency?: Currency,
 ): string {
   const pad = (value: number) => String(value).padStart(2, '0')
   const stamp = `${now.getFullYear()}${pad(now.getMonth() + 1)}${pad(now.getDate())}-${pad(now.getHours())}${pad(now.getMinutes())}`
-  return `snapcarton-${source}-${stamp}.${format}`
+  const tag = currency ? `-${currency}` : ''
+  return `snapcarton-${source}${tag}-${stamp}.${format}`
 }

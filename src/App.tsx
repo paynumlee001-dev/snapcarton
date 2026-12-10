@@ -37,6 +37,7 @@ import {
   type ExportSource,
 } from './lib/export'
 import { downloadTextFile } from './lib/download'
+import { BASE_CURRENCY } from './lib/currency'
 
 export default function App() {
   const [lang, setLang] = useState<Lang>(loadLang)
@@ -292,10 +293,17 @@ export default function App() {
     if (items.length === 0) return
     const currency = source === 'scan' ? (result?.currency ?? cart.currency) : shown.currency
     const now = new Date()
-    const file = exportFileName(source, format, now)
+    // A converted cart is exported at its reference rate, so the file says so.
+    const convertedCart = source === 'cart' && shown.converted
+    const file = exportFileName(source, format, now, convertedCart ? currency : undefined)
     try {
       if (format === 'csv') {
-        downloadTextFile(file, itemsToCsv(items, currency), 'text/csv;charset=utf-8')
+        const csv = itemsToCsv(items, currency, {
+          conversion: convertedCart
+            ? { base: BASE_CURRENCY, rate: shown.rate, approximate: true }
+            : undefined,
+        })
+        downloadTextFile(file, csv, 'text/csv;charset=utf-8')
       } else {
         const contents = itemsToJson(items, {
           source,

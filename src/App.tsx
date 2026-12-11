@@ -348,6 +348,7 @@ export default function App() {
             <ScannerCard
               lang={lang}
               scan={scan}
+              currency={cart.currency}
               keyReady={keyReady}
               serverKey={serverKey}
               added={added}

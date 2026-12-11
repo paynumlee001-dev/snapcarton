@@ -194,6 +194,56 @@ describe('api/analyze handler', () => {
     expect(empty.captured.status).toBe(400)
   })
 
+  it('builds the user prompt from the selected display currency', async () => {
+    const fetchMock = vi.fn().mockResolvedValue(jsonResponse(responsesOk))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const { res, captured } = mockResponse()
+    await handler(
+      request({
+        headers: { 'x-xai-api-key': 'k', 'x-forwarded-for': '10.6.0.1' },
+        body: { image: 'data:image/jpeg;base64,AAAA', currency: 'KRW', lang: 'ko' },
+      }) as any,
+      res as any,
+    )
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const payload = JSON.parse(String(init.body))
+    const userText = payload.input[0].content[1].text as string
+    expect(userText).toContain('KRW')
+    expect(userText).toContain('정상가')
+    expect(userText).toContain('상품명')
+    expect(userText).not.toContain('Sales tax')
+    expect(payload.instructions).toBe(SYSTEM_PROMPT)
+    expect(captured.body).toMatchObject({ ok: true, currency: 'KRW' })
+  })
+
+  it('keeps USD as the default when the currency is missing or unknown', async () => {
+    const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(responsesOk)))
+    vi.stubGlobal('fetch', fetchMock)
+
+    const bodies = [
+      { image: 'data:image/jpeg;base64,AAAA', lang: 'en' },
+      { image: 'data:image/jpeg;base64,AAAA', lang: 'en', currency: 'EUR' },
+      { image: 'data:image/jpeg;base64,AAAA', lang: 'en', currency: 42 },
+    ]
+    let index = 0
+    for (const body of bodies) {
+      const { res, captured } = mockResponse()
+      await handler(
+        request({ headers: { 'x-xai-api-key': 'k', 'x-forwarded-for': `10.7.0.${index + 1}` }, body }) as any,
+        res as any,
+      )
+      expect(captured.body.currency).toBe('USD')
+      index += 1
+    }
+
+    const [, init] = fetchMock.mock.calls[0] as [string, RequestInit]
+    const payload = JSON.parse(String(init.body))
+    expect(payload.input[0].content[1].text).toContain('Sales tax')
+    expect(payload.input[0].content[1].text).not.toContain('정상가')
+  })
+
   it('limits repeated scans from one client', async () => {
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(jsonResponse(responsesOk)))
     vi.stubGlobal('fetch', fetchMock)

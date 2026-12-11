@@ -3,7 +3,7 @@
 // (ERR_MODULE_NOT_FOUND → FUNCTION_INVOCATION_FAILED). Bundlers and tsc map
 // these back to the `.ts` sources, so the same imports work in dev and tests.
 import { SYSTEM_PROMPT, buildUserPrompt } from '../src/lib/prompt.js'
-import { extractResponseText, type Currency } from '../src/lib/parse.js'
+import { detectCurrency, extractResponseText, type Currency } from '../src/lib/parse.js'
 
 /**
  * POST /api/analyze — the only server-side piece.
@@ -237,7 +237,10 @@ export default async function handler(request: ApiRequest, response: ApiResponse
     return
   }
 
-  const currency: Currency = body.currency === 'KRW' ? 'KRW' : 'USD'
+  // The cart's display currency is a hint, not a fact: the model still reports
+  // the currency printed on the photo. A missing or unknown value keeps the
+  // pre-5th behaviour (USD).
+  const currency: Currency = detectCurrency(body.currency, 'USD')
   const lang = body.lang === 'ko' ? 'ko' : 'en'
   const prompt = buildUserPrompt(currency, lang)
 
@@ -275,7 +278,7 @@ export default async function handler(request: ApiRequest, response: ApiResponse
       return
     }
 
-    response.status(200).json({ ok: true, text: result.text, model, endpoint })
+    response.status(200).json({ ok: true, text: result.text, model, endpoint, currency })
   } catch (error) {
     const isTimeout = error instanceof Error && (error.name === 'TimeoutError' || error.name === 'AbortError')
     console.error('[snapcarton] analyze failed', isTimeout ? 'timeout' : String(error).slice(0, 200))

@@ -48,14 +48,27 @@ export function toNumber(value: unknown): number | null {
   if (typeof value === 'number') return Number.isFinite(value) ? value : null
   if (typeof value !== 'string') return null
 
-  let text = value.trim().replace(/[\s\u00a0]/g, '')
-  if (!text) return null
-  // "2 for $6", "1+1", "3 x 2.50" are not a single price.
-  if (/[+×]/.test(text) || /x/i.test(text.replace(/^(usd|krw)/i, ''))) return null
+  // NFKC folds full-width digits and signs ("１２,９００", "￦" → "₩") to ASCII.
+  const raw = value.normalize('NFKC').trim()
+  if (!raw) return null
+  // "2 for $6": checked before spaces go, so the word keeps its boundaries.
+  if (/\bfor\b/i.test(raw)) return null
+
+  let text = raw.replace(/[\s\u00a0\u202f]/g, '')
+  // "1+1", "3 @ 1.50", "3 x 2.50" are not a single price.
+  if (/[+×@]/.test(text) || /x/i.test(text.replace(/^(usd|krw)/i, ''))) return null
+  // "1,000원~2,000원", "$1.99 / $2.49": a range or two amounts, not one price.
+  if (
+    /\d[\d.,]*(?:원|달러|cents?|usd|krw|won|[₩$€£¥])*\s*(?:~|～|\/|–|—|to)\s*(?:원|달러|cents?|usd|krw|won|[₩$€£¥])*\d/i.test(
+      text,
+    )
+  ) {
+    return null
+  }
 
   text = text
-    .replace(/[%₩$€£¥]/g, '')
-    .replace(/원|달러|cents?/gi, '')
+    .replace(/[%₩￦$€£¥]/g, '')
+    .replace(/원화?|달러|cents?|usd|krw|won/gi, '')
     .replace(/^약/, '')
 
   text = text.replace(/[^\d.,-]/g, '')
@@ -172,9 +185,14 @@ function cleanText(value: unknown, maxLength: number): string | null {
 }
 
 export function detectCurrency(value: unknown, fallback: Currency): Currency {
-  const text = typeof value === 'string' ? value.trim().toUpperCase() : ''
-  if (text === 'KRW' || text === '₩' || text === 'WON' || text === '원') return 'KRW'
-  if (text === 'USD' || text === '$' || text === 'DOLLAR' || text === 'DOLLARS') return 'USD'
+  if (typeof value !== 'string') return fallback
+  // Models answer with "KRW", "₩", "KRW (₩)", "Korean won" or "US$" — read all of them.
+  const text = value.normalize('NFKC').trim().toUpperCase().replace(/\s+/g, ' ')
+  if (!text) return fallback
+  if (/^(KRW|₩|WON|원|원화|KOREAN WON)$/.test(text)) return 'KRW'
+  if (/^(USD|US\$|\$|DOLLAR|DOLLARS|US DOLLAR)$/.test(text)) return 'USD'
+  if (/KRW|₩|원화|KOREAN WON/.test(text)) return 'KRW'
+  if (/USD|US\$|\$|DOLLAR/.test(text)) return 'USD'
   return fallback
 }
 

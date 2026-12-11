@@ -56,6 +56,11 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
   the browser before upload, so a 12MP photo becomes a ~400 KB request.
 - **Structured extraction.** Item name, quantity, pack size, regular price, discount rate and
   paid price, with the paid price, rate and regular price reconciled against each other.
+- **Currency-aware reading.** The scan prompt follows the cart's display currency, so the model
+  looks for the right labels first: in ₩ mode Korean tag vocabulary (정상가 / 판매가 / 할인율, `원`,
+  `1+1`), in $ mode US receipt shapes (`$`, cents, a separate sales-tax line, `2 for $6.00`).
+  The currency printed on the photo still wins, and a request without a currency keeps the old
+  USD default.
 - **Review before you commit.** Nothing is added to the cart until you press `+` on a line or
   "Add all". Every line is editable afterwards.
 - **Target tracker.** Set a coupon minimum or free-shipping threshold (₩ or $), see the progress
@@ -173,14 +178,17 @@ tests/parse.test.ts         · 37 tests — number parsing, price reconciliation
 tests/cart.test.ts          · 25 tests — merging, editing, totals, target progress, formatting
 tests/export.test.ts        · 24 tests — RFC 4180 CSV + BOM, conversion notice, JSON shape, file names, download trigger
 tests/cart-currency.test.ts · 18 tests — ₩ ⇄ $ display, reference rate, migration of stored carts
-tests/handler.test.ts       · 12 tests — key resolution, request shape, fallback, errors, rate limit, prompt
+tests/handler.test.ts       · 14 tests — key resolution, request shape, fallback, errors, rate limit, currency prompt
 tests/currency.test.ts      · 11 tests — rate bounds, money conversion and rounding
+tests/parse-currency.test.ts · 10 tests — currency marks, thousands commas, ranges, messy currency labels
 tests/storage.test.ts       · 10 tests — saved cart/currency/language and API key handling
 tests/clipboard.test.ts     ·  9 tests — paste/drop payload picking, protecting text fields
+tests/prompt-currency.test.ts · 6 tests — ₩/$ reading hints, order and default currency
 tests/summary.test.ts       ·  4 tests — plain-text export of a scan
+tests/api-client.test.ts    ·  4 tests — the currency sent with a scan request and its errors
 ```
 
-`npm test` runs all 150. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 172. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 

@@ -3,7 +3,7 @@ import { t, type Lang } from '../lib/i18n'
 import { imageFromTransferItems, isEditableTarget } from '../lib/clipboard'
 import { cartTotals } from '../lib/cart'
 import { formatMoney, formatPercent } from '../lib/format'
-import type { ScanItem } from '../lib/parse'
+import type { ScanItem, Currency } from '../lib/parse'
 import type { ScanState } from '../lib/scan'
 import type { ExportFormat } from '../lib/export'
 import { DEMO_SAMPLES, type DemoSample } from '../data/demoSamples'
@@ -23,6 +23,7 @@ import {
 interface ScannerCardProps {
   lang: Lang
   scan: ScanState
+  currency: Currency
   keyReady: boolean
   serverKey: boolean
   added: Record<string, boolean>
@@ -69,7 +70,7 @@ function errorMessageKey(code: string | null) {
 }
 
 export function ScannerCard(props: ScannerCardProps) {
-  const { lang, scan, keyReady, serverKey, added, onFile, onPaste, onCopySummary, onExport, onDemo, onAnalyze, onAdd, onAddOne, onOpenSettings, onReset } = props
+  const { lang, scan, currency, keyReady, serverKey, added, onFile, onPaste, onCopySummary, onExport, onDemo, onAnalyze, onAdd, onAddOne, onOpenSettings, onReset } = props
   const inputRef = useRef<HTMLInputElement>(null)
   const [dragging, setDragging] = useState(false)
 
@@ -218,6 +219,13 @@ export function ScannerCard(props: ScannerCardProps) {
               )}
             </button>
           </div>
+        ) : null}
+
+        {scan.image && !result ? (
+          <p className="key-hint">
+            <InfoIcon size={13} />
+            {t(lang, 'scan.currencyHint', { currency })}
+          </p>
         ) : null}
 
         {scan.image && !keyReady && !result ? (

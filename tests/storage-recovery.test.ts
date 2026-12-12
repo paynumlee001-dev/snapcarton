@@ -125,6 +125,7 @@ describe('text that is not JSON', () => {
     expect(load.cart?.items[0]?.name).toBe('서울우유')
     expect(load.issue?.code).toBe('corrupt_json')
     expect(load.issue?.recovered).toBe(true)
+    expect(load.issue?.viaLegacy).toBe(true)
     expect(load.backup?.entries[0]?.key).toBe(V2_KEY)
   })
 
@@ -200,6 +201,7 @@ describe('a cart that was only partly readable', () => {
     expect(load.issue).toMatchObject({
       code: 'partial_items',
       recovered: true,
+      viaLegacy: false,
       droppedItems: 3,
       totalItems: 4,
     })
@@ -228,6 +230,7 @@ describe('a cart that was only partly readable', () => {
 
     expect(load.cart?.items).toHaveLength(1)
     expect(load.issue).toMatchObject({ code: 'partial_items', legacy: true, droppedItems: 1 })
+    expect(load.issue?.viaLegacy).toBe(false)
   })
 
   it('reads a v2 cart even when the older key is also broken', () => {

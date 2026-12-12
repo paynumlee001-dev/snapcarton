@@ -50,6 +50,8 @@ export function StorageNotice({ lang, load, onDismiss, onClear }: StorageNoticeP
     body = t(lang, 'storage.newer.body')
   } else if (!issue.recovered) {
     body = t(lang, 'storage.lost.body')
+  } else if (issue.viaLegacy) {
+    body = t(lang, 'storage.recovered.legacy')
   } else if (issue.droppedItems > 0) {
     body = t(lang, 'storage.recovered.dropped', {
       count: issue.droppedItems,

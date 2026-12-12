@@ -196,6 +196,8 @@ export interface StorageIssue {
   totalItems: number
   /** true when the shopper still has a cart to look at. */
   recovered: boolean
+  /** true when the cart shown came from the older (v1) copy because this one was unusable. */
+  viaLegacy: boolean
   /** When the original was copied aside; null when it could not be saved. */
   savedAt: string | null
 }
@@ -391,10 +393,12 @@ export function loadCartReport(now: Date = new Date()): CartLoadResult {
   if (current.issue) issues.push(current.issue)
 
   let cart = current.cart
+  let legacyCart = false
   if (!cart) {
     const legacy = readStoredCart(LEGACY_CART_KEY, true)
     if (legacy.issue) issues.push(legacy.issue)
     cart = legacy.cart
+    legacyCart = cart !== null
   }
 
   const primary = issues[0] ?? null
@@ -418,6 +422,8 @@ export function loadCartReport(now: Date = new Date()): CartLoadResult {
           droppedItems: primary.droppedItems,
           totalItems: primary.totalItems,
           recovered: cart !== null,
+          // The older copy is only a stand-in when the problem is somewhere else.
+          viaLegacy: legacyCart && primary.key !== LEGACY_CART_KEY,
           savedAt: backup?.savedAt ?? null,
         }
       : null,

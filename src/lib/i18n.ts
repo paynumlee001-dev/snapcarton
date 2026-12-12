@@ -131,6 +131,8 @@ const en = {
   'storage.recovered.title': 'Your saved cart was repaired',
   'storage.recovered.body':
     'Part of the cart saved in this browser could not be read, so the readable lines were restored. The original data was copied to a backup before anything overwrote it.',
+  'storage.recovered.legacy':
+    'The cart saved in this browser could not be read, so the older saved copy was restored. The original data was copied to a backup before anything overwrote it.',
   'storage.recovered.dropped':
     '{count} of {total} lines could not be read and were skipped. The original data was copied to a backup first.',
   'storage.lost.title': 'Your saved cart could not be read',
@@ -291,6 +293,8 @@ const ko: Dict = {
   'storage.recovered.title': '저장된 장바구니를 복구했습니다',
   'storage.recovered.body':
     '이 브라우저에 저장된 장바구니의 일부를 읽지 못해, 읽을 수 있는 항목만 복원했습니다. 원본 데이터는 덮어쓰기 전에 백업해 두었습니다.',
+  'storage.recovered.legacy':
+    '이 브라우저에 저장된 장바구니를 읽을 수 없어, 이전에 저장되어 있던 사본으로 복구했습니다. 원본 데이터는 덮어쓰기 전에 백업해 두었습니다.',
   'storage.recovered.dropped':
     '전체 {total}개 중 {count}개 항목을 읽지 못해 건너뛰었습니다. 원본 데이터는 덮어쓰기 전에 백업해 두었습니다.',
   'storage.lost.title': '저장된 장바구니를 읽지 못했습니다',

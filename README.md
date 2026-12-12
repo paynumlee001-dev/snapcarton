@@ -87,6 +87,13 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
 - **BYOK.** Paste your own xAI key in the settings; it lives in your browser's `localStorage` and
   is only sent with your scan requests.
 - **Remembers your cart.** Cart, target, currency and language persist in `localStorage`.
+- **Repairs a damaged cart instead of losing it.** If the stored cart is not valid JSON, is in a
+  shape this version cannot read, comes from a newer version, or has lines that cannot be parsed,
+  the raw text is copied to `snapcarton.cart.backup.v1` before anything overwrites it, the readable
+  part is restored, and a bilingual banner says what happened: how many lines were skipped, when
+  the original was kept, a JSON download of the original, a preview of it, and buttons to dismiss
+  the notice or clear the backup (two taps). The notice also returns on a later visit while a
+  backup is still waiting to be cleared.
 - **Light & dark**, keyboard-accessible controls, 44px touch targets on mobile.
 
 ## Screens
@@ -182,13 +189,14 @@ tests/handler.test.ts       · 14 tests — key resolution, request shape, fallb
 tests/currency.test.ts      · 11 tests — rate bounds, money conversion and rounding
 tests/parse-currency.test.ts · 10 tests — currency marks, thousands commas, ranges, messy currency labels
 tests/storage.test.ts       · 10 tests — saved cart/currency/language and API key handling
+tests/storage-recovery.test.ts · 28 tests — corrupt JSON, bad shapes, newer schema, partial carts, backup kept/merged/cleared, download file
 tests/clipboard.test.ts     ·  9 tests — paste/drop payload picking, protecting text fields
 tests/prompt-currency.test.ts · 6 tests — ₩/$ reading hints, order and default currency
 tests/summary.test.ts       ·  4 tests — plain-text export of a scan
 tests/api-client.test.ts    ·  4 tests — the currency sent with a scan request and its errors
 ```
 
-`npm test` runs all 172. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 200. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 
@@ -200,7 +208,9 @@ CI (`.github/workflows/ci.yml`) runs `npm ci`, `npm test` and `npm run build` on
 - Photos are sent to this app's own serverless function and then to `api.x.ai`, only to run the
   scan you asked for.
 - The server does not store images, keys or carts, and the key is never logged.
-- A BYOK key and the cart live in your browser's `localStorage` and nowhere else.
+- A BYOK key and the cart live in your browser's `localStorage` and nowhere else. If the stored
+  cart cannot be read, its original text is copied to `snapcarton.cart.backup.v1` in the same
+  browser first, and you decide whether to download or clear it.
 - Demo mode makes no network request at all.
 
 ## License

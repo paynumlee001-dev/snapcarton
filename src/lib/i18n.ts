@@ -128,6 +128,34 @@ const en = {
   'toast.cleared': 'Cart cleared',
   'toast.currency': 'Currency set to {currency}',
 
+  'storage.recovered.title': 'Your saved cart was repaired',
+  'storage.recovered.body':
+    'Part of the cart saved in this browser could not be read, so the readable lines were restored. The original data was copied to a backup before anything overwrote it.',
+  'storage.recovered.dropped':
+    '{count} of {total} lines could not be read and were skipped. The original data was copied to a backup first.',
+  'storage.lost.title': 'Your saved cart could not be read',
+  'storage.lost.body':
+    'The cart saved in this browser was in a shape this version cannot read, so SnapCartOn starts with an empty cart. The original data was copied to a backup before anything overwrote it.',
+  'storage.newer.body':
+    'The cart saved in this browser comes from a newer version of SnapCartOn, so this version cannot read it. The original data was copied to a backup before anything overwrote it.',
+  'storage.backup.title': 'A cart backup is still stored here',
+  'storage.backup.body':
+    'This browser still holds the original data from an earlier repair. Download it if you want to keep it, or clear it once it is no longer needed.',
+  'storage.meta': 'Kept as {key} · {time}',
+  'storage.notSaved':
+    'This browser blocked local storage, so the original could not be copied. Nothing has been overwritten yet.',
+  'storage.download': 'Download backup JSON',
+  'storage.preview': 'Show original',
+  'storage.previewHide': 'Hide original',
+  'storage.previewAria': 'Original text of the cart data that could not be read',
+  'storage.clear': 'Clear backup',
+  'storage.clearConfirm': 'Tap again to clear',
+  'storage.clearHint': 'This backup is the only copy of the data that could not be read.',
+  'storage.dismiss': 'Dismiss',
+  'storage.downloadFailed': 'The backup file could not be downloaded.',
+
+  'toast.backupCleared': 'Cart backup cleared',
+
   'footer.license': 'MIT licensed',
   'footer.built': 'Built with React + Vite, deployed on Vercel',
 }
@@ -259,6 +287,34 @@ const ko: Dict = {
   'toast.keyRemoved': 'API 키를 삭제했습니다',
   'toast.cleared': '장바구니를 비웠습니다',
   'toast.currency': '표시 통화: {currency}',
+
+  'storage.recovered.title': '저장된 장바구니를 복구했습니다',
+  'storage.recovered.body':
+    '이 브라우저에 저장된 장바구니의 일부를 읽지 못해, 읽을 수 있는 항목만 복원했습니다. 원본 데이터는 덮어쓰기 전에 백업해 두었습니다.',
+  'storage.recovered.dropped':
+    '전체 {total}개 중 {count}개 항목을 읽지 못해 건너뛰었습니다. 원본 데이터는 덮어쓰기 전에 백업해 두었습니다.',
+  'storage.lost.title': '저장된 장바구니를 읽지 못했습니다',
+  'storage.lost.body':
+    '이 브라우저에 저장된 장바구니가 이 버전에서 읽을 수 없는 형식이라 빈 장바구니로 시작합니다. 원본 데이터는 덮어쓰기 전에 백업해 두었습니다.',
+  'storage.newer.body':
+    '이 브라우저의 장바구니는 더 새로운 버전의 SnapCartOn이 저장한 것이라 이 버전에서는 읽을 수 없습니다. 원본 데이터는 덮어쓰기 전에 백업해 두었습니다.',
+  'storage.backup.title': '장바구니 원본 백업이 남아 있습니다',
+  'storage.backup.body':
+    '이전에 복구하면서 백업해 둔 원본 데이터가 이 브라우저에 남아 있습니다. 필요하면 내려받고, 더 필요 없으면 비워 주세요.',
+  'storage.meta': '{key}에 보관 · {time}',
+  'storage.notSaved':
+    '이 브라우저가 로컬 저장소를 막고 있어 원본을 복사하지 못했습니다. 아직 아무것도 덮어쓰지 않았습니다.',
+  'storage.download': '백업 JSON 내려받기',
+  'storage.preview': '원본 보기',
+  'storage.previewHide': '원본 접기',
+  'storage.previewAria': '읽지 못한 장바구니 데이터의 원본',
+  'storage.clear': '백업 비우기',
+  'storage.clearConfirm': '한 번 더 누르면 비웁니다',
+  'storage.clearHint': '이 백업이 읽지 못한 데이터의 유일한 사본입니다.',
+  'storage.dismiss': '안내 닫기',
+  'storage.downloadFailed': '백업 파일을 내려받지 못했습니다.',
+
+  'toast.backupCleared': '장바구니 백업을 비웠습니다',
 
   'footer.license': 'MIT 라이선스',
   'footer.built': 'React + Vite로 제작, Vercel 배포',

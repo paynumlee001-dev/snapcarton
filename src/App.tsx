@@ -5,6 +5,7 @@ import { ScannerCard } from './components/ScannerCard'
 import { CartCard } from './components/CartCard'
 import { WhyCard } from './components/WhyCard'
 import { SettingsModal } from './components/SettingsModal'
+import { StorageNotice } from './components/StorageNotice'
 import { Toast, type ToastMessage } from './components/Toast'
 import { SparkIcon } from './components/icons'
 import { t, type Lang } from './lib/i18n'
@@ -26,7 +27,16 @@ import { parseScanText, ParseError, type Currency, type ScanItem } from './lib/p
 import { IDLE_SCAN, type DemoId, type ScanState } from './lib/scan'
 import { prepareImage, ImageError, type PreparedImage } from './lib/image'
 import { ApiError, requestScan, requestStatus } from './lib/api'
-import { loadApiKey, loadCart, loadLang, saveApiKey, saveCart, saveLang } from './lib/storage'
+import {
+  clearBackup,
+  loadApiKey,
+  loadCartReport,
+  loadLang,
+  saveApiKey,
+  saveCart,
+  saveLang,
+  type CartLoadResult,
+} from './lib/storage'
 import { DEMO_SAMPLES } from './data/demoSamples'
 import { scanSummaryText } from './lib/summary'
 import {
@@ -40,8 +50,14 @@ import { downloadTextFile } from './lib/download'
 import { BASE_CURRENCY } from './lib/currency'
 
 export default function App() {
+  // Reading storage happens once, before React can save anything: that is where
+  // a cart that cannot be read is copied to the backup key.
+  const [initialLoad] = useState<CartLoadResult>(() => loadCartReport())
   const [lang, setLang] = useState<Lang>(loadLang)
-  const [cart, setCart] = useState<CartState>(() => loadCart() ?? defaultCart('USD'))
+  const [cart, setCart] = useState<CartState>(() => initialLoad.cart ?? defaultCart('USD'))
+  const [storageNotice, setStorageNotice] = useState<CartLoadResult | null>(() =>
+    initialLoad.issue || initialLoad.backup ? initialLoad : null,
+  )
   const [apiKey, setApiKey] = useState<string>(loadApiKey)
   const [serverKey, setServerKey] = useState(false)
   const [model, setModel] = useState('grok-4.7')
@@ -53,6 +69,11 @@ export default function App() {
   const toastTimer = useRef<number | null>(null)
   const demoTimer = useRef<number | null>(null)
   const abortRef = useRef<AbortController | null>(null)
+  // When the original could not be backed up, the first save is held back so
+  // the unreadable data is still there for the shopper to rescue. A later edit
+  // (a new cart object) saves as usual.
+  const holdFirstSave = useRef(Boolean(initialLoad.issue && !initialLoad.backup))
+  const firstCart = useRef(cart)
 
   const notify = useCallback((text: string, kind: 'ok' | 'error' = 'ok') => {
     setToast({ id: Date.now(), kind, text })
@@ -61,6 +82,8 @@ export default function App() {
   }, [])
 
   useEffect(() => {
+    if (holdFirstSave.current && cart === firstCart.current) return
+    holdFirstSave.current = false
     saveCart(cart)
   }, [cart])
 
@@ -341,6 +364,19 @@ export default function App() {
       />
 
       <main className="shell">
+        {storageNotice ? (
+          <StorageNotice
+            lang={lang}
+            load={storageNotice}
+            onDismiss={() => setStorageNotice(null)}
+            onClear={() => {
+              clearBackup()
+              setStorageNotice(null)
+              notify(t(lang, 'toast.backupCleared'))
+            }}
+          />
+        ) : null}
+
         <Hero lang={lang} model={model} demoOnly={!keyReady} />
 
         <div className="layout">

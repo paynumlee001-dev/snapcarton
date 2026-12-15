@@ -1543,6 +1543,51 @@ a:hover {
   align-items: center;
   gap: 8px;
   margin-top: 12px;
+  flex-wrap: wrap;
+}
+
+/* ---------- Import / restore ---------- */
+
+.import-confirm {
+  margin-top: 14px;
+  padding: 12px 13px;
+  border: 1px solid color-mix(in srgb, var(--brand) 28%, var(--line));
+  border-radius: 12px;
+  background: var(--surface-sunk);
+}
+
+.import-confirm-title {
+  margin: 0 0 4px;
+  font-size: 12.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+
+.import-confirm-text,
+.import-confirm-note {
+  margin: 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--ink-2);
+}
+
+.import-confirm-note {
+  margin-top: 4px;
+  color: var(--ink-3);
+}
+
+.import-confirm-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+  margin-top: 10px;
+}
+
+.import-error {
+  margin: 12px 0 0;
+  font-size: 11.5px;
+  line-height: 1.5;
+  color: var(--danger);
 }
 
 .cart-foot .muted {

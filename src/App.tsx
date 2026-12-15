@@ -28,6 +28,7 @@ import { IDLE_SCAN, type DemoId, type ScanState } from './lib/scan'
 import { prepareImage, ImageError, type PreparedImage } from './lib/image'
 import { ApiError, requestScan, requestStatus } from './lib/api'
 import {
+  backupCartBeforeReplace,
   clearBackup,
   loadApiKey,
   loadCartReport,
@@ -354,6 +355,25 @@ export default function App() {
     notify(trimmed ? t(lang, 'toast.keySaved') : t(lang, 'toast.keyRemoved'))
   }
 
+  /**
+   * Replaces the cart with one restored from a file. A cart that is not empty is
+   * copied to the backup first and the notice is reopened, so the shopper's own
+   * cart can still be downloaded after it leaves the screen.
+   */
+  const handleImport = (next: CartState) => {
+    const replacing = cart.items.length > 0
+    if (replacing) {
+      const backup = backupCartBeforeReplace(cart)
+      if (backup) setStorageNotice({ cart: next, issue: null, backup })
+      notify(
+        t(lang, backup ? 'toast.importedKept' : 'toast.imported', { count: next.items.length }),
+      )
+    } else {
+      notify(t(lang, 'toast.imported', { count: next.items.length }))
+    }
+    setCart(next)
+  }
+
   return (
     <div id="top">
       <Header
@@ -423,6 +443,7 @@ export default function App() {
               onUpdate={(id, patch) => setCart((prev) => updateCartItem(prev, id, patch))}
               onAddManual={(item) => setCart((prev) => addManualItems(prev, [item]))}
               onExport={(format) => handleExport('cart', format)}
+              onImport={handleImport}
               onClear={() => {
                 setCart((prev) => ({ ...prev, items: clearItems() }))
                 notify(t(lang, 'toast.cleared'))

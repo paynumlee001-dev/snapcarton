@@ -81,6 +81,15 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
   (`$1 = ₩1,320`) and "approximately converted" — so the numbers cannot be mistaken for what was
   actually charged. The notice sits in columns A/B and the money cells stay numbers, so `SUM`
   still works.
+- **Restore it.** `Import` in the cart footer takes a JSON file back in: a `JSON` export
+  (`snapcarton-cart-*.json`), a damaged-cart backup (`snapcarton-cart-backup-*.json`), or the
+  stored cart itself. Amounts are converted back to won at the rate the file recorded, so a cart
+  exported while shown in dollars returns to the won it came from (marked `≈`). Nothing is replaced
+  on the strength of a file pick alone: a confirmation shows how many lines the file holds, and a
+  cart that is not empty is copied to `snapcarton.cart.backup.v1` first, with the usual banner
+  offering its download. A file that is empty, is not JSON, is not a SnapCartOn cart, holds no
+  readable line, or comes from a newer schema is refused with a sentence rather than the cart
+  being half-replaced; unreadable lines are skipped and counted.
 - **Bilingual.** Opens in English; one click switches the whole UI to Korean.
 - **Demo mode.** Three built-in samples (US receipt, Korean shelf tags, weekly flyer) replay a
   recorded Grok Vision result, so the app is fully usable with no API key.
@@ -119,7 +128,7 @@ three samples work immediately.
 
 ```bash
 npm run build    # typecheck + production build into dist/
-npm test         # 141 unit tests (vitest)
+npm test         # 236 unit tests (vitest)
 npm run samples  # regenerate the sample photos and their demo data
 ```
 
@@ -171,6 +180,7 @@ gateway or a local mock during development.
 | `src/lib/parse.ts` | tolerant JSON extraction and price reconciliation (`listPrice` ⇄ `discountPercent` ⇄ `price`) |
 | `src/lib/cart.ts` | add/merge/update lines, totals, savings, target progress |
 | `src/lib/export.ts` | CSV (RFC 4180 + BOM) and JSON export documents, file names |
+| `src/lib/import.ts` | reading an export, a backup or a stored cart back into a cart (validation, won conversion) |
 | `src/lib/download.ts` | blob → object URL → hidden anchor download, always revoked |
 | `src/lib/prompt.ts` | the extraction prompt (schema + rules, including Korean tag vocabulary) |
 | `src/lib/image.ts` | canvas downscale to 1600px JPEG |
@@ -184,6 +194,7 @@ gateway or a local mock during development.
 tests/parse.test.ts         · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
 tests/cart.test.ts          · 25 tests — merging, editing, totals, target progress, formatting
 tests/export.test.ts        · 24 tests — RFC 4180 CSV + BOM, conversion notice, JSON shape, file names, download trigger
+tests/cart-import.test.ts   · 36 tests — export/backup/stored-cart restore, won conversion, unreadable and newer files, line limits
 tests/cart-currency.test.ts · 18 tests — ₩ ⇄ $ display, reference rate, migration of stored carts
 tests/handler.test.ts       · 14 tests — key resolution, request shape, fallback, errors, rate limit, currency prompt
 tests/currency.test.ts      · 11 tests — rate bounds, money conversion and rounding
@@ -196,7 +207,7 @@ tests/summary.test.ts       ·  4 tests — plain-text export of a scan
 tests/api-client.test.ts    ·  4 tests — the currency sent with a scan request and its errors
 ```
 
-`npm test` runs all 200. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 236. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 

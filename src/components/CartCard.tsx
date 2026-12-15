@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
-import { t, type Lang } from '../lib/i18n'
+import { t, type Lang, type MessageKey } from '../lib/i18n'
 import {
   TARGET_PRESETS,
   cartTotals,
@@ -11,7 +11,18 @@ import { formatApproxMoney, formatMoney, formatMoneyShort, formatPercent, moneyI
 import { priceAfterDiscount, toNumber, type Currency, type ScanItem } from '../lib/parse'
 import { BASE_CURRENCY, MAX_KRW_PER_USD, MIN_KRW_PER_USD } from '../lib/currency'
 import type { ExportFormat } from '../lib/export'
-import { CheckIcon, DownloadIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon } from './icons'
+import { CartImportError, importCartJson, type CartImportErrorCode, type ImportedCart } from '../lib/import'
+import { CheckIcon, DownloadIcon, MinusIcon, PencilIcon, PlusIcon, TrashIcon, UploadIcon } from './icons'
+
+/** Each import failure as the sentence the shopper reads under the cart. */
+const IMPORT_ERROR_KEYS: Record<CartImportErrorCode, MessageKey> = {
+  empty: 'import.errEmpty',
+  bad_json: 'import.errJson',
+  not_a_cart: 'import.errShape',
+  no_items: 'import.errNoItems',
+  newer_version: 'import.errVersion',
+  backup_unreadable: 'import.errBackup',
+}
 
 interface CartCardProps {
   lang: Lang
@@ -24,6 +35,7 @@ interface CartCardProps {
   onUpdate: (id: string, patch: Partial<ScanItem>) => void
   onAddManual: (item: ScanItem) => void
   onExport: (format: ExportFormat) => void
+  onImport: (cart: CartState) => void
   onClear: () => void
 }
 
@@ -35,7 +47,7 @@ interface EditDraft {
 }
 
 export function CartCard(props: CartCardProps) {
-  const { lang, cart, onCurrency, onTarget, onRate, onQty, onRemove, onUpdate, onAddManual, onExport, onClear } = props
+  const { lang, cart, onCurrency, onTarget, onRate, onQty, onRemove, onUpdate, onAddManual, onExport, onImport, onClear } = props
   const currency = cart.currency
   const symbol = currency === 'KRW' ? '₩' : '$'
 
@@ -52,6 +64,11 @@ export function CartCard(props: CartCardProps) {
   const [manual, setManual] = useState({ name: '', price: '', pct: '' })
   const [clearArmed, setClearArmed] = useState(false)
   const clearTimer = useRef<number | null>(null)
+  // A file that was read and understood waits here until the shopper confirms
+  // it: replacing a cart is not something a stray file pick should do.
+  const [pendingImport, setPendingImport] = useState<ImportedCart | null>(null)
+  const [importError, setImportError] = useState<MessageKey | null>(null)
+  const importInput = useRef<HTMLInputElement | null>(null)
 
   useEffect(() => {
     setTargetDraft(stringifyAmount(target, currency))
@@ -142,6 +159,37 @@ export function CartCard(props: CartCardProps) {
     if (clearTimer.current) window.clearTimeout(clearTimer.current)
     setClearArmed(false)
     onClear()
+  }
+
+  const openImport = () => {
+    setImportError(null)
+    importInput.current?.click()
+  }
+
+  /** Reads the chosen file and asks before anything is replaced. */
+  const readImport = async (event: React.ChangeEvent<HTMLInputElement>) => {
+    const file = event.target.files?.[0]
+    // Cleared so picking the same file again still fires a change event.
+    event.target.value = ''
+    if (!file) return
+    setImportError(null)
+    try {
+      const imported = importCartJson(await file.text(), { fallbackCurrency: currency })
+      setPendingImport(imported)
+    } catch (error) {
+      setPendingImport(null)
+      setImportError(
+        error instanceof CartImportError ? IMPORT_ERROR_KEYS[error.code] : 'import.errRead',
+      )
+    }
+  }
+
+  const applyImport = () => {
+    if (!pendingImport) return
+    const next = pendingImport.cart
+    setPendingImport(null)
+    setImportError(null)
+    onImport(next)
   }
 
   return (
@@ -432,10 +480,69 @@ export function CartCard(props: CartCardProps) {
           </div>
         </div>
 
+        {pendingImport ? (
+          <div className="import-confirm" role="group" aria-label={t(lang, 'import.confirmAria')}>
+            <p className="import-confirm-title">
+              {t(lang, 'import.confirmTitle', { count: pendingImport.itemCount })}
+            </p>
+            <p className="import-confirm-text">
+              {cart.items.length > 0
+                ? t(lang, 'import.confirmReplace', { current: cart.items.length })
+                : t(lang, 'import.confirmEmpty')}
+            </p>
+            {pendingImport.droppedItems > 0 ? (
+              <p className="import-confirm-note">
+                {t(lang, 'import.skipped', { count: pendingImport.droppedItems })}
+              </p>
+            ) : null}
+            <div className="import-confirm-actions">
+              <button
+                type="button"
+                className="btn btn-ghost btn-sm"
+                onClick={() => {
+                  setPendingImport(null)
+                  setImportError(null)
+                }}
+              >
+                {t(lang, 'import.cancel')}
+              </button>
+              <button type="button" className="btn btn-primary btn-sm" onClick={applyImport}>
+                {t(lang, 'import.apply')}
+              </button>
+            </div>
+          </div>
+        ) : null}
+
+        {importError ? (
+          <p className="import-error" role="alert">
+            {t(lang, importError)}
+          </p>
+        ) : null}
+
         <div className="cart-foot">
           <button type="button" className="mini-link danger" onClick={handleClear} disabled={cart.items.length === 0}>
             <TrashIcon size={12} /> {clearArmed ? t(lang, 'cart.clearConfirm') : t(lang, 'cart.clear')}
           </button>
+          <span className="export-group" role="group" aria-label={t(lang, 'import.group')}>
+            <button
+              type="button"
+              className="mini-link"
+              onClick={openImport}
+              aria-label={t(lang, 'import.aria')}
+              title={t(lang, 'import.aria')}
+            >
+              <UploadIcon size={12} /> {t(lang, 'import.button')}
+            </button>
+            <input
+              ref={importInput}
+              type="file"
+              accept="application/json,.json"
+              hidden
+              tabIndex={-1}
+              aria-hidden
+              onChange={(event) => void readImport(event)}
+            />
+          </span>
           <span className="export-group" role="group" aria-label={t(lang, 'export.label')}>
             <button
               type="button"

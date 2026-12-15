@@ -91,6 +91,28 @@ const en = {
   'cart.unitEach': 'each',
   'cart.rows': '{rows} items · {units} units',
 
+  'import.button': 'Import',
+  'import.aria': 'Restore the cart from a JSON file this app exported, or from a cart backup',
+  'import.group': 'Restore',
+  'import.confirmTitle': 'Restore {count} items from that file?',
+  'import.confirmReplace':
+    'Your current cart ({current} items) will be replaced. It is copied to the cart backup first, so nothing is lost.',
+  'import.confirmEmpty': 'The cart is empty, so these lines are taken as they are.',
+  'import.confirmAria': 'Confirm restoring the cart from a file',
+  'import.skipped': '{count} line(s) in the file could not be read and will be skipped.',
+  'import.apply': 'Restore',
+  'import.cancel': 'Cancel',
+  'import.errEmpty': 'That file is empty.',
+  'import.errJson': 'That file is not valid JSON.',
+  'import.errShape':
+    'That JSON does not contain a SnapCartOn cart. Choose a file downloaded with JSON, or a cart backup.',
+  'import.errNoItems': 'No readable cart lines were found in that file.',
+  'import.errVersion':
+    'That file was written by a newer version of SnapCartOn, so this version cannot read it.',
+  'import.errBackup':
+    'That backup holds no cart that could be read, so there is nothing to restore.',
+  'import.errRead': 'The file could not be read.',
+
   'why.title': 'Why Grok Vision',
   'why.one.t': 'One photo, structured data',
   'why.one.d':
@@ -127,6 +149,8 @@ const en = {
   'toast.keyRemoved': 'API key removed',
   'toast.cleared': 'Cart cleared',
   'toast.currency': 'Currency set to {currency}',
+  'toast.imported': 'Restored {count} items from the file',
+  'toast.importedKept': 'Restored {count} items — the previous cart is in the backup',
 
   'storage.recovered.title': 'Your saved cart was repaired',
   'storage.recovered.body':
@@ -143,6 +167,9 @@ const en = {
   'storage.backup.title': 'A cart backup is still stored here',
   'storage.backup.body':
     'This browser still holds the original data from an earlier repair. Download it if you want to keep it, or clear it once it is no longer needed.',
+  'storage.imported.title': 'The previous cart is kept in the backup',
+  'storage.imported.body':
+    'Restoring from a file replaced the cart this browser held. Download the backup to keep it, or clear it once you are happy with the restored cart.',
   'storage.meta': 'Kept as {key} · {time}',
   'storage.notSaved':
     'This browser blocked local storage, so the original could not be copied. Nothing has been overwritten yet.',
@@ -255,6 +282,27 @@ const ko: Dict = {
   'cart.unitEach': '개',
   'cart.rows': '품목 {rows}개 · 수량 {units}개',
 
+  'import.button': '불러오기',
+  'import.aria': '내보낸 JSON 파일이나 장바구니 백업 파일로 장바구니 복원',
+  'import.group': '복원',
+  'import.confirmTitle': '이 파일에서 {count}개 항목을 복원할까요?',
+  'import.confirmReplace':
+    '지금 장바구니({current}개 항목)는 이 내용으로 바뀝니다. 바뀌기 전 장바구니는 백업에 남겨 두므로 잃지 않습니다.',
+  'import.confirmEmpty': '장바구니가 비어 있어 파일의 항목을 그대로 담습니다.',
+  'import.confirmAria': '파일에서 장바구니 복원 확인',
+  'import.skipped': '파일의 {count}개 항목은 읽을 수 없어 건너뜁니다.',
+  'import.apply': '복원',
+  'import.cancel': '취소',
+  'import.errEmpty': '빈 파일입니다.',
+  'import.errJson': 'JSON 형식이 아니거나 깨져 있습니다.',
+  'import.errShape':
+    'SnapCartOn 장바구니가 들어 있지 않은 JSON입니다. JSON으로 내려받은 파일이나 장바구니 백업 파일을 골라 주세요.',
+  'import.errNoItems': '파일에서 읽을 수 있는 장바구니 항목을 찾지 못했습니다.',
+  'import.errVersion':
+    '더 새로운 버전의 SnapCartOn이 만든 파일이라 이 버전에서는 읽을 수 없습니다.',
+  'import.errBackup': '이 백업에는 읽을 수 있는 장바구니가 없어 복원할 내용이 없습니다.',
+  'import.errRead': '파일을 읽지 못했습니다.',
+
   'why.title': '왜 Grok Vision인가',
   'why.one.t': '사진 한 장이 구조화된 데이터로',
   'why.one.d':
@@ -289,6 +337,8 @@ const ko: Dict = {
   'toast.keyRemoved': 'API 키를 삭제했습니다',
   'toast.cleared': '장바구니를 비웠습니다',
   'toast.currency': '표시 통화: {currency}',
+  'toast.imported': '파일에서 {count}개 항목을 복원했습니다',
+  'toast.importedKept': '{count}개 항목을 복원했습니다 — 이전 장바구니는 백업에 있습니다',
 
   'storage.recovered.title': '저장된 장바구니를 복구했습니다',
   'storage.recovered.body':
@@ -305,6 +355,9 @@ const ko: Dict = {
   'storage.backup.title': '장바구니 원본 백업이 남아 있습니다',
   'storage.backup.body':
     '이전에 복구하면서 백업해 둔 원본 데이터가 이 브라우저에 남아 있습니다. 필요하면 내려받고, 더 필요 없으면 비워 주세요.',
+  'storage.imported.title': '이전 장바구니를 백업에 보관했습니다',
+  'storage.imported.body':
+    '파일에서 복원하면서 이 브라우저의 장바구니가 바뀌었습니다. 남겨 두려면 백업을 내려받고, 복원된 장바구니가 마음에 들면 비워 주세요.',
   'storage.meta': '{key}에 보관 · {time}',
   'storage.notSaved':
     '이 브라우저가 로컬 저장소를 막고 있어 원본을 복사하지 못했습니다. 아직 아무것도 덮어쓰지 않았습니다.',

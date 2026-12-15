@@ -11,6 +11,9 @@ import { LANG_STORAGE_KEY, type Lang } from './i18n'
  */
 const CART_KEY = 'snapcarton.cart.v2'
 const LEGACY_CART_KEY = 'snapcarton.cart.v1'
+/** The keys themselves, for callers that read a downloaded backup back in. */
+export const CART_STORAGE_KEY = CART_KEY
+export const LEGACY_CART_STORAGE_KEY = LEGACY_CART_KEY
 const API_KEY_STORAGE = 'snapcarton.xai-key.v1'
 /**
  * Whatever this browser held when a cart could not be read. It is written
@@ -202,10 +205,16 @@ export interface StorageIssue {
   savedAt: string | null
 }
 
+/**
+ * Why a raw copy was kept: one of the repair reasons, or a cart that a restore
+ * from a file was about to replace (`replaced_by_import`).
+ */
+export type BackupReason = StorageIssueCode | 'replaced_by_import'
+
 export interface BackupEntry {
   /** Storage key the text came from. */
   key: string
-  reason: StorageIssueCode
+  reason: BackupReason
   /** The exact string that was in localStorage, byte for byte. */
   raw: string
 }
@@ -287,7 +296,7 @@ export function readBackup(): BackupRecord | null {
       if (typeof entry.key !== 'string' || typeof entry.raw !== 'string') continue
       entries.push({
         key: entry.key,
-        reason: typeof entry.reason === 'string' ? (entry.reason as StorageIssueCode) : 'corrupt_json',
+        reason: typeof entry.reason === 'string' ? (entry.reason as BackupReason) : 'corrupt_json',
         raw: entry.raw,
       })
     }
@@ -338,6 +347,17 @@ function writeBackup(entries: BackupEntry[], now: Date): BackupRecord | null {
 
 export function clearBackup(): void {
   safeSet(BACKUP_KEY, null)
+}
+
+/**
+ * Keeps the cart this browser holds before an import replaces it. It goes into
+ * the same backup list a repair uses (same ceiling, same duplicate rule), so
+ * restoring a file can never be the last copy of the shopper's own cart, and
+ * the notice that offers the backup download keeps working as it does today.
+ */
+export function backupCartBeforeReplace(state: CartState, now: Date = new Date()): BackupRecord | null {
+  const raw = JSON.stringify({ ...state, version: 2 })
+  return writeBackup([{ key: CART_KEY, reason: 'replaced_by_import', raw }], now)
 }
 
 /** A file name the shopper can recognise: `snapcarton-cart-backup-20261212-1604.json`. */

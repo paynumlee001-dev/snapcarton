@@ -37,15 +37,22 @@ export function StorageNotice({ lang, load, onDismiss, onClear }: StorageNoticeP
     }
   }, [])
 
+  // A backup kept because a restore was about to replace the cart is not a
+  // repair, and the banner should not call it one.
+  const replacedByImport =
+    !issue && backup ? backup.entries.some((entry) => entry.reason === 'replaced_by_import') : false
+
   const title = issue
     ? issue.recovered
       ? t(lang, 'storage.recovered.title')
       : t(lang, 'storage.lost.title')
-    : t(lang, 'storage.backup.title')
+    : replacedByImport
+      ? t(lang, 'storage.imported.title')
+      : t(lang, 'storage.backup.title')
 
   let body: string
   if (!issue) {
-    body = t(lang, 'storage.backup.body')
+    body = replacedByImport ? t(lang, 'storage.imported.body') : t(lang, 'storage.backup.body')
   } else if (issue.code === 'newer_schema' && !issue.recovered) {
     body = t(lang, 'storage.newer.body')
   } else if (!issue.recovered) {

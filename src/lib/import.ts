@@ -269,12 +269,12 @@ function backupRank(key: string): number {
   if (key === LEGACY_CART_STORAGE_KEY) return 1
   return 2
 }
-
 /**
  * A backup from the repair banner. Each entry holds the original text, so this
- * picks the best entry that still parses as a cart: a readable v2 cart wins over
- * the older copy, and a newer-version entry is only reported when nothing else
- * could be restored.
+ * picks the best entry that still parses as a cart: a readable v2 copy wins over
+ * the older one, and within one key the newest entry wins, because the list is
+ * appended to and its last record is the most recent cart. A newer-version entry
+ * is only reported when nothing else could be restored.
  */
 function fromBackup(doc: Record<string, unknown>, fallback: Currency): ImportedCart {
   const entries = (Array.isArray(doc.entries) ? doc.entries : [])
@@ -284,7 +284,7 @@ function fromBackup(doc: Record<string, unknown>, fallback: Currency): ImportedC
       index,
       key: typeof entry.key === 'string' ? entry.key : '',
     }))
-    .sort((a, b) => backupRank(a.key) - backupRank(b.key) || a.index - b.index)
+    .sort((a, b) => backupRank(a.key) - backupRank(b.key) || b.index - a.index)
 
   let sawCart = false
   let newer = false

@@ -282,14 +282,20 @@ describe('importCartJson — backup files', () => {
     expect(imported.itemCount).toBe(2)
   })
 
-  it('falls back to the older copy when the v2 text is corrupt', () => {
-    const doc = backupDoc([
+  it('falls back to the older copy when the v2 text is corrupt', () => {    const doc = backupDoc([
       { key: 'snapcarton.cart.v2', raw: '{"version":2,"items":' },
       { key: 'snapcarton.cart.v1', raw: v1Raw() },
     ])
     const imported = ok(doc, 'KRW')
     expect(imported.backupKey).toBe('snapcarton.cart.v1')
     expect(imported.cart.items[0].name).toBe('서울우유')
+  })
+
+  it('restores the newest entry when the list holds several carts', () => {
+    const older = v2Raw({ target: 10000 })
+    const newer = v2Raw({ target: 40000 })
+    const imported = ok(backupDoc([{ key: 'snapcarton.cart.v2', raw: older }, { key: 'snapcarton.cart.v2', raw: newer }]), 'KRW')
+    expect(imported.cart.target).toBe(40000)
   })
 
   it('reads an entry that kept only the raw text in the download', () => {

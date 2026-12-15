@@ -128,7 +128,7 @@ three samples work immediately.
 
 ```bash
 npm run build    # typecheck + production build into dist/
-npm test         # 236 unit tests (vitest)
+npm test         # 237 unit tests (vitest)
 npm run samples  # regenerate the sample photos and their demo data
 ```
 
@@ -194,7 +194,7 @@ gateway or a local mock during development.
 tests/parse.test.ts         · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
 tests/cart.test.ts          · 25 tests — merging, editing, totals, target progress, formatting
 tests/export.test.ts        · 24 tests — RFC 4180 CSV + BOM, conversion notice, JSON shape, file names, download trigger
-tests/cart-import.test.ts   · 36 tests — export/backup/stored-cart restore, won conversion, unreadable and newer files, line limits
+tests/cart-import.test.ts   · 37 tests — export/backup/stored-cart restore, won conversion, unreadable and newer files, line limits
 tests/cart-currency.test.ts · 18 tests — ₩ ⇄ $ display, reference rate, migration of stored carts
 tests/handler.test.ts       · 14 tests — key resolution, request shape, fallback, errors, rate limit, currency prompt
 tests/currency.test.ts      · 11 tests — rate bounds, money conversion and rounding
@@ -207,7 +207,7 @@ tests/summary.test.ts       ·  4 tests — plain-text export of a scan
 tests/api-client.test.ts    ·  4 tests — the currency sent with a scan request and its errors
 ```
 
-`npm test` runs all 236. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 237. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 

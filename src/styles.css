@@ -1021,6 +1021,7 @@ a:hover {
 
 .currency-toggle {
   display: inline-flex;
+  flex: 0 0 auto;
   padding: 3px;
   border-radius: 999px;
   background: var(--surface-sunk);
@@ -1033,6 +1034,7 @@ a:hover {
   font-size: 12px;
   font-weight: 650;
   color: var(--ink-3);
+  white-space: nowrap;
 }
 
 .currency-toggle button[aria-pressed='true'] {
@@ -2095,6 +2097,7 @@ a:hover {
 
   .card-head {
     padding: 16px 16px 0;
+    gap: 8px;
   }
 
   .card-body {

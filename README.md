@@ -63,6 +63,11 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
   USD default.
 - **Review before you commit.** Nothing is added to the cart until you press `+` on a line or
   "Add all". Every line is editable afterwards.
+- **Hand entry that explains itself.** The form under the cart adds an item by hand with name,
+  regular price, discount % and quantity. While typing it shows the paid price per unit
+  (`20% off ₩10,000 → ₩8,000 each · 3 × ₩8,000 = ₩24,000`), and a field that cannot be used —
+  no name, a price not above 0, a discount outside 0–100, a quantity under 1 — is marked and
+  explained instead of the Add button doing nothing.
 - **Target tracker.** Set a coupon minimum or free-shipping threshold (₩ or $), see the progress
   bar, the amount still missing and the overshoot when you pass it.
 - **One cart, two currencies.** ₩ and $ switch with one click and the amounts are converted, not
@@ -103,7 +108,8 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
   the original was kept, a JSON download of the original, a preview of it, and buttons to dismiss
   the notice or clear the backup (two taps). The notice also returns on a later visit while a
   backup is still waiting to be cleared.
-- **Light & dark**, keyboard-accessible controls, 44px touch targets on mobile.
+- **Light & dark**, keyboard-accessible controls, thumb-sized controls on narrow screens
+  (verified at 360px and 390px: targets 32–40px, no horizontal overflow).
 
 ## Screens
 
@@ -128,7 +134,7 @@ three samples work immediately.
 
 ```bash
 npm run build    # typecheck + production build into dist/
-npm test         # 237 unit tests (vitest)
+npm test         # 253 unit tests (vitest)
 npm run samples  # regenerate the sample photos and their demo data
 ```
 
@@ -192,7 +198,7 @@ gateway or a local mock during development.
 
 ```
 tests/parse.test.ts         · 37 tests — number parsing, price reconciliation, tolerant JSON, response shapes
-tests/cart.test.ts          · 25 tests — merging, editing, totals, target progress, formatting
+tests/cart.test.ts          · 41 tests — merging, editing, totals, target progress, hand entry validation and preview, formatting
 tests/export.test.ts        · 24 tests — RFC 4180 CSV + BOM, conversion notice, JSON shape, file names, download trigger
 tests/cart-import.test.ts   · 37 tests — export/backup/stored-cart restore, won conversion, unreadable and newer files, line limits
 tests/cart-currency.test.ts · 18 tests — ₩ ⇄ $ display, reference rate, migration of stored carts
@@ -207,7 +213,7 @@ tests/summary.test.ts       ·  4 tests — plain-text export of a scan
 tests/api-client.test.ts    ·  4 tests — the currency sent with a scan request and its errors
 ```
 
-`npm test` runs all 237. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 253. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 

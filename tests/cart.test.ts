@@ -1,13 +1,18 @@
 import { describe, expect, it } from 'vitest'
 import {
   DEFAULT_TARGET,
+  MANUAL_NAME_MAX,
+  MAX_QTY,
   addItems,
   cartTotals,
+  parseManualItem,
+  previewManualPrice,
   removeItem,
   setQty,
   targetProgress,
   updateItemFields,
   type CartItem,
+  type ManualItemDraft,
 } from '../src/lib/cart'
 import { formatMoney, formatMoneyShort, formatPercent, moneyInputValue } from '../src/lib/format'
 import type { ScanItem } from '../src/lib/parse'
@@ -204,5 +209,125 @@ describe('defaults', () => {
   it('offers a sane target per currency', () => {
     expect(DEFAULT_TARGET.USD).toBe(50)
     expect(DEFAULT_TARGET.KRW).toBe(50000)
+  })
+})
+
+function manualDraft(overrides: Partial<ManualItemDraft> = {}): ManualItemDraft {
+  return { name: '우유 1L', price: '2,980', pct: '', qty: '', ...overrides }
+}
+
+describe('parseManualItem', () => {
+  it('builds a line from a name and a price alone', () => {
+    const parsed = parseManualItem(manualDraft(), 'KRW')
+    expect(parsed).toEqual({
+      ok: true,
+      item: { name: '우유 1L', qty: 1, unit: null, listPrice: 2980, discountPercent: 0, price: 2980 },
+    })
+  })
+
+  it('applies the discount rate to the paid price', () => {
+    const parsed = parseManualItem(manualDraft({ pct: '40' }), 'KRW')
+    expect(parsed.ok && parsed.item).toMatchObject({ listPrice: 2980, discountPercent: 40, price: 1788 })
+  })
+
+  it('rounds USD to cents and discounts from the rounded regular price', () => {
+    const parsed = parseManualItem(manualDraft({ name: 'Milk', price: '5.99', pct: '20' }), 'USD')
+    expect(parsed.ok && parsed.item).toMatchObject({ listPrice: 5.99, discountPercent: 20, price: 4.79 })
+  })
+
+  it('reads a quantity and defaults it to one', () => {
+    const withQty = parseManualItem(manualDraft({ qty: '3' }), 'KRW')
+    expect(withQty.ok && withQty.item.qty).toBe(3)
+    const empty = parseManualItem(manualDraft({ qty: '  ' }), 'KRW')
+    expect(empty.ok && empty.item.qty).toBe(1)
+  })
+
+  it('rounds and clamps the quantity', () => {
+    const rounded = parseManualItem(manualDraft({ qty: '2.6' }), 'KRW')
+    expect(rounded.ok && rounded.item.qty).toBe(3)
+    const capped = parseManualItem(manualDraft({ qty: '5000' }), 'KRW')
+    expect(capped.ok && capped.item.qty).toBe(MAX_QTY)
+  })
+
+  it('reads full-width digits, commas and a percent sign', () => {
+    const parsed = parseManualItem(manualDraft({ price: '２，９８０', pct: '20%' }), 'KRW')
+    expect(parsed.ok && parsed.item).toMatchObject({ listPrice: 2980, discountPercent: 20, price: 2384 })
+  })
+
+  it('collapses spaces and truncates a long name', () => {
+    const spaced = parseManualItem(manualDraft({ name: '  Bread   loaf ' }), 'KRW')
+    expect(spaced.ok && spaced.item.name).toBe('Bread loaf')
+    const long = parseManualItem(manualDraft({ name: '가'.repeat(150) }), 'KRW')
+    expect(long.ok && long.item.name).toHaveLength(MANUAL_NAME_MAX)
+  })
+
+  it('accepts a full discount and no discount', () => {
+    const full = parseManualItem(manualDraft({ pct: '100' }), 'KRW')
+    expect(full.ok && full.item).toMatchObject({ discountPercent: 100, price: 0 })
+    const none = parseManualItem(manualDraft({ pct: '0' }), 'KRW')
+    expect(none.ok && none.item).toMatchObject({ discountPercent: 0, price: 2980 })
+  })
+
+  it('reports a missing name first', () => {
+    expect(parseManualItem(manualDraft({ name: '   ', price: '' }), 'KRW')).toEqual({
+      ok: false,
+      error: 'name',
+    })
+    expect(parseManualItem(manualDraft({ name: '' }), 'KRW')).toEqual({ ok: false, error: 'name' })
+  })
+
+  it('reports a missing, zero, negative or unreadable price', () => {
+    for (const price of ['', '0', '-100', 'abc', '2 for $6']) {
+      expect(parseManualItem(manualDraft({ price }), 'KRW')).toEqual({ ok: false, error: 'price' })
+    }
+  })
+
+  it('rejects a price that rounds to zero in the display currency', () => {
+    expect(parseManualItem(manualDraft({ price: '0.001' }), 'USD')).toEqual({
+      ok: false,
+      error: 'price',
+    })
+  })
+
+  it('reports a discount outside 0–100 or not a number', () => {
+    for (const pct of ['101', '-5', 'abc']) {
+      expect(parseManualItem(manualDraft({ pct }), 'KRW')).toEqual({ ok: false, error: 'percent' })
+    }
+  })
+
+  it('reports a quantity below one or not a number', () => {
+    for (const qty of ['0', '-2', 'abc', '0.4']) {
+      expect(parseManualItem(manualDraft({ qty }), 'KRW')).toEqual({ ok: false, error: 'qty' })
+    }
+  })
+})
+
+describe('previewManualPrice', () => {
+  it('shows the typed price when there is no discount', () => {
+    expect(previewManualPrice('10,000', '', 'KRW')).toEqual({
+      listPrice: 10000,
+      discountPercent: 0,
+      price: 10000,
+    })
+  })
+
+  it('shows the discounted price per unit', () => {
+    expect(previewManualPrice('10000', '25', 'KRW')).toEqual({
+      listPrice: 10000,
+      discountPercent: 25,
+      price: 7500,
+    })
+    expect(previewManualPrice('5.99', '20%', 'USD')).toEqual({
+      listPrice: 5.99,
+      discountPercent: 20,
+      price: 4.79,
+    })
+  })
+
+  it('is null until the price and discount can be used', () => {
+    expect(previewManualPrice('', '20', 'KRW')).toBeNull()
+    expect(previewManualPrice('0', '', 'KRW')).toBeNull()
+    expect(previewManualPrice('10000', '101', 'KRW')).toBeNull()
+    expect(previewManualPrice('10000', 'abc', 'KRW')).toBeNull()
   })
 })

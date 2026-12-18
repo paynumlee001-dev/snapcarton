@@ -1,14 +1,18 @@
 import { useEffect, useRef, useState } from 'react'
 import { t, type Lang, type MessageKey } from '../lib/i18n'
 import {
+  MAX_QTY,
   TARGET_PRESETS,
   cartTotals,
   displayCart,
+  parseManualItem,
+  previewManualPrice,
   targetProgress,
   type CartState,
+  type ManualItemError,
 } from '../lib/cart'
 import { formatApproxMoney, formatMoney, formatMoneyShort, formatPercent, moneyInputValue } from '../lib/format'
-import { priceAfterDiscount, toNumber, type Currency, type ScanItem } from '../lib/parse'
+import { toNumber, type Currency, type ScanItem } from '../lib/parse'
 import { BASE_CURRENCY, MAX_KRW_PER_USD, MIN_KRW_PER_USD } from '../lib/currency'
 import type { ExportFormat } from '../lib/export'
 import { CartImportError, importCartJson, type CartImportErrorCode, type ImportedCart } from '../lib/import'
@@ -22,6 +26,14 @@ const IMPORT_ERROR_KEYS: Record<CartImportErrorCode, MessageKey> = {
   no_items: 'import.errNoItems',
   newer_version: 'import.errVersion',
   backup_unreadable: 'import.errBackup',
+}
+
+/** What the hand-entry form says when a field cannot be used. */
+const MANUAL_ERROR_KEYS: Record<ManualItemError, MessageKey> = {
+  name: 'cart.manual.errName',
+  price: 'cart.manual.errPrice',
+  percent: 'cart.manual.errPercent',
+  qty: 'cart.manual.errQty',
 }
 
 interface CartCardProps {
@@ -61,7 +73,8 @@ export function CartCard(props: CartCardProps) {
   const [rateDraft, setRateDraft] = useState(() => String(Math.round(shown.rate)))
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<EditDraft>({ name: '', list: '', pct: '', qty: '1' })
-  const [manual, setManual] = useState({ name: '', price: '', pct: '' })
+  const [manual, setManual] = useState({ name: '', price: '', pct: '', qty: '1' })
+  const [manualError, setManualError] = useState<ManualItemError | null>(null)
   const [clearArmed, setClearArmed] = useState(false)
   const clearTimer = useRef<number | null>(null)
   // A file that was read and understood waits here until the shopper confirms
@@ -135,20 +148,25 @@ export function CartCard(props: CartCardProps) {
   }
 
   const addManual = () => {
-    const name = manual.name.trim()
-    const price = toNumber(manual.price)
-    if (!name || price === null || price <= 0) return
-    const pct = Math.min(100, Math.max(0, toNumber(manual.pct) ?? 0))
-    onAddManual({
-      name: name.slice(0, 120),
-      qty: 1,
-      unit: null,
-      listPrice: price,
-      discountPercent: pct,
-      price: pct > 0 ? priceAfterDiscount(price, pct, currency) : price,
-    })
-    setManual({ name: '', price: '', pct: manual.pct })
+    const parsed = parseManualItem(manual, currency)
+    if (!parsed.ok) {
+      setManualError(parsed.error)
+      return
+    }
+    onAddManual(parsed.item)
+    setManualError(null)
+    // The discount and quantity usually carry over to the next line.
+    setManual({ name: '', price: '', pct: manual.pct, qty: manual.qty })
   }
+
+  const changeManual = (patch: Partial<typeof manual>) => {
+    setManual((prev) => ({ ...prev, ...patch }))
+    if (manualError) setManualError(null)
+  }
+
+  const manualPreview = previewManualPrice(manual.price, manual.pct, currency)
+  const parsedQty = toNumber(manual.qty)
+  const previewQty = parsedQty !== null && parsedQty >= 1 ? Math.min(MAX_QTY, Math.round(parsedQty)) : null
 
   const handleClear = () => {
     if (!clearArmed) {
@@ -445,10 +463,13 @@ export function CartCard(props: CartCardProps) {
         <div className="manual-add">
           <div className="manual-form">
             <input
+              className="manual-name"
               value={manual.name}
               placeholder={t(lang, 'cart.manual.name')}
               aria-label={t(lang, 'cart.manual.name')}
-              onChange={(event) => setManual({ ...manual, name: event.target.value })}
+              aria-invalid={manualError === 'name'}
+              aria-describedby={manualError ? 'manual-add-error' : undefined}
+              onChange={(event) => changeManual({ name: event.target.value })}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') addManual()
               }}
@@ -458,7 +479,9 @@ export function CartCard(props: CartCardProps) {
               inputMode="decimal"
               placeholder={`${symbol} ${t(lang, 'cart.manual.price')}`}
               aria-label={t(lang, 'cart.manual.price')}
-              onChange={(event) => setManual({ ...manual, price: event.target.value })}
+              aria-invalid={manualError === 'price'}
+              aria-describedby={manualError ? 'manual-add-error' : undefined}
+              onChange={(event) => changeManual({ price: event.target.value })}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') addManual()
               }}
@@ -466,18 +489,54 @@ export function CartCard(props: CartCardProps) {
             <input
               value={manual.pct}
               inputMode="numeric"
-              placeholder="%"
+              placeholder={t(lang, 'cart.field.percent')}
               aria-label={t(lang, 'cart.field.percent')}
-              onChange={(event) => setManual({ ...manual, pct: event.target.value })}
+              aria-invalid={manualError === 'percent'}
+              aria-describedby={manualError ? 'manual-add-error' : undefined}
+              onChange={(event) => changeManual({ pct: event.target.value })}
               onKeyDown={(event) => {
                 if (event.key === 'Enter') addManual()
               }}
             />
-            <button type="button" className="btn btn-soft" onClick={addManual} disabled={!manual.name.trim()}>
+            <input
+              value={manual.qty}
+              inputMode="numeric"
+              placeholder={t(lang, 'cart.field.qty')}
+              aria-label={t(lang, 'cart.field.qty')}
+              aria-invalid={manualError === 'qty'}
+              aria-describedby={manualError ? 'manual-add-error' : undefined}
+              onChange={(event) => changeManual({ qty: event.target.value })}
+              onKeyDown={(event) => {
+                if (event.key === 'Enter') addManual()
+              }}
+            />
+            <button type="button" className="btn btn-soft" onClick={addManual}>
               <PlusIcon size={14} />
               {t(lang, 'cart.manual.add')}
             </button>
           </div>
+          {manualError ? (
+            <p className="manual-error" id="manual-add-error" role="alert">
+              {t(lang, MANUAL_ERROR_KEYS[manualError])}
+            </p>
+          ) : manualPreview ? (
+            <p className="manual-preview" aria-live="polite">
+              {manualPreview.discountPercent > 0
+                ? t(lang, 'cart.manual.preview', {
+                    list: formatMoney(manualPreview.listPrice, currency),
+                    pct: formatPercent(manualPreview.discountPercent),
+                    paid: formatMoney(manualPreview.price, currency),
+                  })
+                : t(lang, 'cart.manual.previewPlain', { paid: formatMoney(manualPreview.price, currency) })}
+              {previewQty !== null && previewQty > 1
+                ? ` · ${t(lang, 'cart.manual.previewQty', {
+                    qty: previewQty,
+                    paid: formatMoney(manualPreview.price, currency),
+                    total: formatMoney(manualPreview.price * previewQty, currency),
+                  })}`
+                : null}
+            </p>
+          ) : null}
         </div>
 
         {pendingImport ? (

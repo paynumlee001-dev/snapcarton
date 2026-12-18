@@ -3,6 +3,7 @@ import {
   percentFromPrices,
   priceAfterDiscount,
   roundMoney,
+  toNumber,
   type Currency,
   type ScanItem,
 } from './parse'
@@ -333,5 +334,102 @@ export function updateCartItem(state: CartState, id: string, patch: Partial<Scan
       if (priceEdited) next.approx = state.currency !== BASE_CURRENCY
       return next
     }),
+  }
+}
+
+/* ---------- Hand-entered items ---------- */
+
+export interface ManualItemDraft {
+  name: string
+  price: string
+  pct: string
+  qty: string
+}
+
+export type ManualItemError = 'name' | 'price' | 'percent' | 'qty'
+
+export type ManualItemParseResult =
+  | { ok: true; item: ScanItem }
+  | { ok: false; error: ManualItemError }
+
+export const MANUAL_NAME_MAX = 120
+export const MAX_QTY = 999
+
+/**
+ * Reads the hand-entry form into a cart line in the display currency.
+ * An empty quantity means one and an empty discount means none; anything else
+ * that cannot be read is reported back so the form can say what is wrong
+ * instead of quietly doing nothing.
+ */
+export function parseManualItem(
+  draft: ManualItemDraft,
+  currency: Currency,
+): ManualItemParseResult {
+  const name = draft.name.replace(/\s+/g, ' ').trim().slice(0, MANUAL_NAME_MAX)
+  if (!name) return { ok: false, error: 'name' }
+
+  const parsedPrice = toNumber(draft.price)
+  if (parsedPrice === null || parsedPrice <= 0) return { ok: false, error: 'price' }
+  const listPrice = roundMoney(parsedPrice, currency)
+  if (!(listPrice > 0)) return { ok: false, error: 'price' }
+
+  let discountPercent = 0
+  if (draft.pct.trim() !== '') {
+    const pct = toNumber(draft.pct)
+    if (pct === null || pct < 0 || pct > 100) return { ok: false, error: 'percent' }
+    discountPercent = pct
+  }
+
+  let qty = 1
+  if (draft.qty.trim() !== '') {
+    const parsedQty = toNumber(draft.qty)
+    if (parsedQty === null || parsedQty < 1) return { ok: false, error: 'qty' }
+    qty = Math.min(MAX_QTY, Math.round(parsedQty))
+  }
+
+  return {
+    ok: true,
+    item: {
+      name,
+      qty,
+      unit: null,
+      listPrice,
+      discountPercent,
+      price: discountPercent > 0 ? priceAfterDiscount(listPrice, discountPercent, currency) : listPrice,
+    },
+  }
+}
+
+export interface ManualPricePreview {
+  listPrice: number
+  discountPercent: number
+  price: number
+}
+
+/**
+ * The paid price the hand-entry form would add, shown while typing. Null until
+ * there is a usable price and discount.
+ */
+export function previewManualPrice(
+  priceText: string,
+  pctText: string,
+  currency: Currency,
+): ManualPricePreview | null {
+  const parsedPrice = toNumber(priceText)
+  if (parsedPrice === null || parsedPrice <= 0) return null
+  const listPrice = roundMoney(parsedPrice, currency)
+  if (!(listPrice > 0)) return null
+
+  let discountPercent = 0
+  if (pctText.trim() !== '') {
+    const pct = toNumber(pctText)
+    if (pct === null || pct < 0 || pct > 100) return null
+    discountPercent = pct
+  }
+
+  return {
+    listPrice,
+    discountPercent,
+    price: discountPercent > 0 ? priceAfterDiscount(listPrice, discountPercent, currency) : listPrice,
   }
 }

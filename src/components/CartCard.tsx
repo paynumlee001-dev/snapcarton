@@ -73,7 +73,7 @@ export function CartCard(props: CartCardProps) {
   const [rateDraft, setRateDraft] = useState(() => String(Math.round(shown.rate)))
   const [editingId, setEditingId] = useState<string | null>(null)
   const [draft, setDraft] = useState<EditDraft>({ name: '', list: '', pct: '', qty: '1' })
-  const [manual, setManual] = useState({ name: '', price: '', pct: '', qty: '1' })
+  const [manual, setManual] = useState({ name: '', price: '', pct: '', qty: '' })
   const [manualError, setManualError] = useState<ManualItemError | null>(null)
   const [clearArmed, setClearArmed] = useState(false)
   const clearTimer = useRef<number | null>(null)
@@ -155,8 +155,9 @@ export function CartCard(props: CartCardProps) {
     }
     onAddManual(parsed.item)
     setManualError(null)
-    // The discount and quantity usually carry over to the next line.
-    setManual({ name: '', price: '', pct: manual.pct, qty: manual.qty })
+    // The discount usually carries over to the next line; quantity goes back
+    // to its empty (one) default so the next item is not doubled by accident.
+    setManual({ name: '', price: '', pct: manual.pct, qty: '' })
   }
 
   const changeManual = (patch: Partial<typeof manual>) => {

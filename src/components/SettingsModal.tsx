@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState } from 'react'
 import { t, type Lang } from '../lib/i18n'
+import { handleTabTrap } from '../lib/focus'
 import { CheckIcon, KeyIcon, LockIcon, XIcon } from './icons'
 
 interface SettingsModalProps {
@@ -15,13 +16,30 @@ interface SettingsModalProps {
 export function SettingsModal({ lang, open, apiKey, serverKey, model, onClose, onSave }: SettingsModalProps) {
   const [value, setValue] = useState(apiKey)
   const inputRef = useRef<HTMLInputElement>(null)
+  const dialogRef = useRef<HTMLDivElement>(null)
+  // Kept fresh so the open effect does not restart on every parent render.
+  const closeRef = useRef(onClose)
+  closeRef.current = onClose
+  const returnFocus = useRef<HTMLElement | null>(null)
 
   useEffect(() => {
     if (!open) return
     setValue(apiKey)
+    returnFocus.current =
+      document.activeElement instanceof HTMLElement ? document.activeElement : null
     const timer = window.setTimeout(() => inputRef.current?.focus(), 60)
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose()
+      if (event.key === 'Escape') {
+        event.preventDefault()
+        closeRef.current()
+        return
+      }
+      if (event.key !== 'Tab') return
+      const dialog = dialogRef.current
+      // Tab stays inside the dialog: the page behind it is not reachable until it closes.
+      if (dialog && handleTabTrap(dialog, document.activeElement, event.shiftKey)) {
+        event.preventDefault()
+      }
     }
     document.addEventListener('keydown', onKeyDown)
     const previousOverflow = document.body.style.overflow
@@ -30,8 +48,12 @@ export function SettingsModal({ lang, open, apiKey, serverKey, model, onClose, o
       window.clearTimeout(timer)
       document.removeEventListener('keydown', onKeyDown)
       document.body.style.overflow = previousOverflow
+      // Hand focus back to the control that opened the dialog.
+      const target = returnFocus.current
+      returnFocus.current = null
+      if (target && document.contains(target)) target.focus()
     }
-  }, [open, apiKey, onClose])
+  }, [open, apiKey])
 
   if (!open) return null
 
@@ -46,7 +68,7 @@ export function SettingsModal({ lang, open, apiKey, serverKey, model, onClose, o
         if (event.target === event.currentTarget) onClose()
       }}
     >
-      <div className="modal" role="dialog" aria-modal="true" aria-labelledby="settings-title">
+      <div className="modal" ref={dialogRef} role="dialog" aria-modal="true" aria-labelledby="settings-title">
         <div className="modal-head">
           <span className="step-badge" aria-hidden>
             <KeyIcon size={14} />

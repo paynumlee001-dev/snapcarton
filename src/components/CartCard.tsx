@@ -82,6 +82,14 @@ export function CartCard(props: CartCardProps) {
   const [pendingImport, setPendingImport] = useState<ImportedCart | null>(null)
   const [importError, setImportError] = useState<MessageKey | null>(null)
   const importInput = useRef<HTMLInputElement | null>(null)
+  const importConfirm = useRef<HTMLDivElement | null>(null)
+  const importButton = useRef<HTMLButtonElement | null>(null)
+
+  // A confirmation that just appeared takes focus so keyboard and screen
+  // reader users land on it instead of staying on the file button.
+  useEffect(() => {
+    if (pendingImport) importConfirm.current?.focus()
+  }, [pendingImport])
 
   useEffect(() => {
     setTargetDraft(stringifyAmount(target, currency))
@@ -104,6 +112,15 @@ export function CartCard(props: CartCardProps) {
   /** Money on screen; "≈" when the figure came from the reference rate. */
   const money = (value: number, approximate: boolean = converted) =>
     formatApproxMoney(value, currency, approximate)
+
+  // The same progress sentence for assistive tech, which cannot see the bar.
+  const progressText = !progress.active
+    ? t(lang, 'cart.idle')
+    : progress.reached
+      ? progress.over > 0
+        ? `${t(lang, 'cart.reached')} · ${t(lang, 'cart.over', { amount: money(progress.over) })}`
+        : t(lang, 'cart.reached')
+      : t(lang, 'cart.remaining', { amount: money(progress.remaining) })
 
   const commitTarget = () => {
     const parsed = toNumber(targetDraft)
@@ -203,12 +220,19 @@ export function CartCard(props: CartCardProps) {
     }
   }
 
+  const cancelImport = () => {
+    setPendingImport(null)
+    setImportError(null)
+    importButton.current?.focus()
+  }
+
   const applyImport = () => {
     if (!pendingImport) return
     const next = pendingImport.cart
     setPendingImport(null)
     setImportError(null)
     onImport(next)
+    importButton.current?.focus()
   }
 
   return (
@@ -222,7 +246,7 @@ export function CartCard(props: CartCardProps) {
           <p className="card-sub">{t(lang, 'cart.sub')}</p>
         </div>
         <div className="spacer" />
-        <div className="currency-toggle" role="group" aria-label="Currency">
+        <div className="currency-toggle" role="group" aria-label={t(lang, 'cart.currencyGroup')}>
           <button type="button" aria-pressed={currency === 'KRW'} onClick={() => onCurrency('KRW')}>
             ₩ KRW
           </button>
@@ -278,6 +302,7 @@ export function CartCard(props: CartCardProps) {
             aria-valuemin={0}
             aria-valuemax={100}
             aria-valuenow={progress.percent}
+            aria-valuetext={progressText}
             aria-label={t(lang, 'cart.target')}
           >
             <div
@@ -387,7 +412,7 @@ export function CartCard(props: CartCardProps) {
                       <button
                         type="button"
                         onClick={() => onQty(item.id, item.qty - 1)}
-                        aria-label={`${item.name} −1`}
+                        aria-label={t(lang, 'cart.qtyDecAria', { name: item.name })}
                       >
                         <MinusIcon size={13} />
                       </button>
@@ -395,25 +420,50 @@ export function CartCard(props: CartCardProps) {
                       <button
                         type="button"
                         onClick={() => onQty(item.id, item.qty + 1)}
-                        aria-label={`${item.name} +1`}
+                        aria-label={t(lang, 'cart.qtyIncAria', { name: item.name })}
                       >
                         <PlusIcon size={13} />
                       </button>
                     </div>
-                    <button type="button" className="mini-link" onClick={() => startEdit(item.id)}>
+                    <button
+                      type="button"
+                      className="mini-link"
+                      onClick={() => startEdit(item.id)}
+                      aria-label={t(lang, 'cart.editAria', { name: item.name })}
+                    >
                       <PencilIcon size={12} /> {t(lang, 'cart.edit')}
                     </button>
-                    <button type="button" className="mini-link danger" onClick={() => onRemove(item.id)}>
+                    <button
+                      type="button"
+                      className="mini-link danger"
+                      onClick={() => onRemove(item.id)}
+                      aria-label={t(lang, 'cart.deleteAria', { name: item.name })}
+                    >
                       <TrashIcon size={12} /> {t(lang, 'cart.delete')}
                     </button>
                   </div>
 
                   {isEditing ? (
-                    <div className="edit-row">
+                    <div
+                      className="edit-row"
+                      onKeyDown={(event) => {
+                        if (event.key === 'Escape') {
+                          event.preventDefault()
+                          setEditingId(null)
+                        } else if (
+                          event.key === 'Enter' &&
+                          (event.target as HTMLElement).tagName === 'INPUT'
+                        ) {
+                          event.preventDefault()
+                          saveEdit(item.id)
+                        }
+                      }}
+                    >
                       <div className="field">
                         <label htmlFor={`name-${item.id}`}>{t(lang, 'cart.field.name')}</label>
                         <input
                           id={`name-${item.id}`}
+                          autoFocus
                           value={draft.name}
                           onChange={(event) => setDraft({ ...draft, name: event.target.value })}
                         />
@@ -541,8 +591,20 @@ export function CartCard(props: CartCardProps) {
         </div>
 
         {pendingImport ? (
-          <div className="import-confirm" role="group" aria-label={t(lang, 'import.confirmAria')}>
-            <p className="import-confirm-title">
+          <div
+            className="import-confirm"
+            ref={importConfirm}
+            role="dialog"
+            aria-labelledby="import-confirm-title"
+            tabIndex={-1}
+            onKeyDown={(event) => {
+              if (event.key === 'Escape') {
+                event.preventDefault()
+                cancelImport()
+              }
+            }}
+          >
+            <p className="import-confirm-title" id="import-confirm-title">
               {t(lang, 'import.confirmTitle', { count: pendingImport.itemCount })}
             </p>
             <p className="import-confirm-text">
@@ -556,14 +618,7 @@ export function CartCard(props: CartCardProps) {
               </p>
             ) : null}
             <div className="import-confirm-actions">
-              <button
-                type="button"
-                className="btn btn-ghost btn-sm"
-                onClick={() => {
-                  setPendingImport(null)
-                  setImportError(null)
-                }}
-              >
+              <button type="button" className="btn btn-ghost btn-sm" onClick={cancelImport}>
                 {t(lang, 'import.cancel')}
               </button>
               <button type="button" className="btn btn-primary btn-sm" onClick={applyImport}>
@@ -583,8 +638,12 @@ export function CartCard(props: CartCardProps) {
           <button type="button" className="mini-link danger" onClick={handleClear} disabled={cart.items.length === 0}>
             <TrashIcon size={12} /> {clearArmed ? t(lang, 'cart.clearConfirm') : t(lang, 'cart.clear')}
           </button>
+          <span className="sr-only" role="status" aria-live="polite">
+            {clearArmed ? t(lang, 'cart.clearConfirm') : ''}
+          </span>
           <span className="export-group" role="group" aria-label={t(lang, 'import.group')}>
             <button
+              ref={importButton}
               type="button"
               className="mini-link"
               onClick={openImport}

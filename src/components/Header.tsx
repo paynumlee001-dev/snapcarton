@@ -27,7 +27,7 @@ export function Header({ lang, keyReady, onLang, onOpenSettings }: HeaderProps) 
         </a>
 
         <div className="header-actions">
-          <div className="lang-toggle" role="group" aria-label="Language">
+          <div className="lang-toggle" role="group" aria-label={t(lang, 'header.langGroup')}>
             <button type="button" aria-pressed={lang === 'en'} onClick={() => onLang('en')}>
               EN
             </button>
@@ -40,7 +40,8 @@ export function Header({ lang, keyReady, onLang, onOpenSettings }: HeaderProps) 
             type="button"
             className="btn btn-ghost btn-sm"
             onClick={onOpenSettings}
-            aria-label={t(lang, 'header.settings')}
+            aria-label={`${t(lang, 'header.settings')} · ${keyReady ? t(lang, 'header.keyReady') : t(lang, 'header.keyMissing')}`}
+            title={t(lang, 'header.settings')}
           >
             <KeyIcon size={14} />
             <span className="hide-sm">{t(lang, 'header.settings')}</span>

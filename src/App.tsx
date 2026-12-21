@@ -90,6 +90,8 @@ export default function App() {
 
   useEffect(() => {
     saveLang(lang)
+    // Screen readers choose a pronunciation from the page language.
+    document.documentElement.lang = lang
   }, [lang])
 
   useEffect(() => {

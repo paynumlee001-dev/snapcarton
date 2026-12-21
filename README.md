@@ -108,8 +108,14 @@ unit-tested TypeScript. Nothing on screen is a number you cannot check by hand.
   the original was kept, a JSON download of the original, a preview of it, and buttons to dismiss
   the notice or clear the backup (two taps). The notice also returns on a later visit while a
   backup is still waiting to be cleared.
-- **Light & dark**, keyboard-accessible controls, thumb-sized controls on narrow screens
+- **Light & dark**, keyboard and screen-reader friendly, thumb-sized controls on narrow screens
   (verified at 360px and 390px: targets 32–40px, no horizontal overflow).
+- **Keyboard & screen reader details.** Tab stays inside the API-key dialog and Escape closes
+  it, returning focus to the button that opened it; a restore confirmation takes focus and
+  Escape cancels it; editing a cart line starts in the item field and Enter saves, Escape
+  cancels; scanning, clear-cart and copy/import results are announced through polite live
+  regions, and per-item buttons name their item ("Decrease Milk quantity"). The page `lang`
+  follows the language toggle.
 
 ## Screens
 
@@ -134,7 +140,7 @@ three samples work immediately.
 
 ```bash
 npm run build    # typecheck + production build into dist/
-npm test         # 253 unit tests (vitest)
+npm test         # 265 unit tests (vitest)
 npm run samples  # regenerate the sample photos and their demo data
 ```
 
@@ -191,6 +197,7 @@ gateway or a local mock during development.
 | `src/lib/prompt.ts` | the extraction prompt (schema + rules, including Korean tag vocabulary) |
 | `src/lib/image.ts` | canvas downscale to 1600px JPEG |
 | `src/lib/i18n.ts` | English/Korean message catalogue |
+| `src/lib/focus.ts` | dialog tab-wrap rule and focusable-element lookup |
 | `src/data/demoSamples.ts` | generated demo results that match the sample photos byte for byte |
 | `scripts/make_samples.py` | draws `public/samples/*.png` and writes the demo data from one source |
 
@@ -211,9 +218,11 @@ tests/clipboard.test.ts     ·  9 tests — paste/drop payload picking, protecti
 tests/prompt-currency.test.ts · 6 tests — ₩/$ reading hints, order and default currency
 tests/summary.test.ts       ·  4 tests — plain-text export of a scan
 tests/api-client.test.ts    ·  4 tests — the currency sent with a scan request and its errors
+tests/focus.test.ts         ·  7 tests — Tab wrapping at the edges of a dialog, outside focus, empty and single-control dialogs
+tests/i18n.test.ts          ·  5 tests — en/ko key parity, placeholders, interpolation, every literal key a component asks for
 ```
 
-`npm test` runs all 253. The serverless handler is tested against mocked xAI responses in both
+`npm test` runs all 265. The serverless handler is tested against mocked xAI responses in both
 formats; a live call needs an API key and was verified separately through the mock server built
 into the development loop.
 

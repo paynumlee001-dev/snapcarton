@@ -95,6 +95,20 @@ export function ScannerCard(props: ScannerCardProps) {
   const totals = result ? cartTotals(result.items, result.currency) : null
   const allAdded = result !== null && result.items.every((_, index) => added[String(index)] === true)
 
+  // A screen reader hears when a photo is ready, while it is being read, and
+  // when the items are back. Errors go through the alert box below instead.
+  const announcement =
+    scan.status === 'analyzing'
+      ? t(lang, 'scan.analyzing')
+      : scan.status === 'done' && result && totals
+        ? t(lang, 'scan.announceDone', {
+            count: totals.rows,
+            total: formatMoney(totals.paid, result.currency),
+          })
+        : scan.status === 'ready'
+          ? t(lang, 'scan.announceReady')
+          : ''
+
   const handleDrop = (event: DragEvent<HTMLDivElement>) => {
     event.preventDefault()
     setDragging(false)
@@ -122,6 +136,9 @@ export function ScannerCard(props: ScannerCardProps) {
       </div>
 
       <div className="card-body">
+        <div className="sr-only" role="status" aria-live="polite">
+          {announcement}
+        </div>
         <input
           ref={inputRef}
           type="file"
@@ -304,7 +321,7 @@ export function ScannerCard(props: ScannerCardProps) {
                       className={`add-btn${isAdded ? ' is-added' : ''}`}
                       onClick={() => onAddOne(item, key)}
                       disabled={isAdded}
-                      aria-label={`${t(lang, 'scan.add')} ${item.name}`}
+                      aria-label={`${isAdded ? t(lang, 'scan.added') : t(lang, 'scan.add')} ${item.name}`}
                       title={isAdded ? t(lang, 'scan.added') : t(lang, 'scan.add')}
                     >
                       {isAdded ? <CheckIcon size={14} /> : <PlusIcon size={14} />}
